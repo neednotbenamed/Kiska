@@ -1,0 +1,347 @@
+import { describe, expect, it } from 'vitest'
+import {
+  allocateProportionalPaise,
+  buildUpiPaymentLinks,
+  calculateItemizedBillPaise,
+  calculateItemTaxPaise,
+  classifyUpiHandle,
+  computeTripBalances,
+  formatPaiseToINR,
+  MathValidationError,
+  parsePercentToBps,
+  parseRupeesToPaise,
+  simplifyDebts,
+  splitAmountPaise,
+  type BalanceExpenseInput,
+  type BalanceParticipantInput,
+  type BalanceSettlementInput,
+} from '../index'
+
+function createPrng(seed: number): () => number {
+  let state = seed >>> 0
+  return () => {
+    state = (1664525 * state + 1013904223) >>> 0
+    return state / 0x100000000
+  }
+}
+
+describe('money parsing and INR formatting', () => {
+  it('parses all 9,999 decimal strings from 0.01 to 99.99 with zero float truncation', () => {
+    for (let paise = 1; paise <= 9999; paise += 1) {
+      const whole = Math.floor(paise / 100)
+      const frac = String(paise % 100).padStart(2, '0')
+      expect(parseRupeesToPaise(`${String(whole)}.${frac}`)).toBe(paise)
+    }
+    expect(parseRupeesToPaise('0.29')).toBe(29)
+    expect(parseRupeesToPaise('19.99')).toBe(1999)
+    expect(parseRupeesToPaise('.5')).toBe(50)
+    expect(parseRupeesToPaise('0')).toBe(0)
+  })
+
+  it('rejects negatives, NaN, >2 decimal places, and malformed rupee inputs', () => {
+    for (const bad of ['', '   ', '-10', '-0.01', 'NaN', 'Infinity', '12.345', '12.', '.', 'abc', '1e3', '10,000']) {
+      expect(() => parseRupeesToPaise(bad)).toThrow(MathValidationError)
+    }
+  })
+
+  it('formats paise into exact en-IN currency strings', () => {
+    expect(formatPaiseToINR(11100000)).toBe('₹1,11,000.00')
+    expect(formatPaiseToINR(49800, { showSign: true })).toBe('+₹498.00')
+    expect(formatPaiseToINR(-87400, { showSign: true })).toBe('-₹874.00')
+    expect(formatPaiseToINR(-87400)).toBe('-₹874.00')
+    expect(formatPaiseToINR(0, { showSign: true })).toBe('₹0.00')
+  })
+
+  it('parses GST percentages to integer basis points and validates range', () => {
+    expect(parsePercentToBps(5)).toBe(500)
+    expect(parsePercentToBps(18)).toBe(1800)
+    expect(parsePercentToBps('2.5')).toBe(250)
+    expect(parsePercentToBps('0')).toBe(0)
+    expect(parsePercentToBps(100)).toBe(10000)
+
+    expect(() => parsePercentToBps(-1)).toThrow(MathValidationError)
+    expect(() => parsePercentToBps(100.01)).toThrow(MathValidationError)
+    expect(() => parsePercentToBps('5.123')).toThrow(MathValidationError)
+  })
+})
+
+describe('deterministic splitting and multi-dish fairness', () => {
+  it('splits ₹100 / 3 into 10000 paise with non-payer-first +1p', () => {
+    const shares = splitAmountPaise(10000, ['a', 'b', 'c'], 'a')
+    expect(shares).toEqual([
+      { participantId: 'a', amountPaise: 3333, roundingDeltaPaise: 0 },
+      { participantId: 'b', amountPaise: 3334, roundingDeltaPaise: 1 },
+      { participantId: 'c', amountPaise: 3333, roundingDeltaPaise: 0 },
+    ])
+    expect(shares.reduce((sum, s) => sum + s.amountPaise, 0)).toBe(10000)
+  })
+
+  it('prevents multi-dish rounding skew across 3 identical ₹100 dishes', () => {
+    const bill = calculateItemizedBillPaise({
+      payerId: 'a',
+      items: [
+        { name: 'Dish 1', basePaise: 10000, gstBps: 0, participantIds: ['a', 'b', 'c'] },
+        { name: 'Dish 2', basePaise: 10000, gstBps: 0, participantIds: ['a', 'b', 'c'] },
+        { name: 'Dish 3', basePaise: 10000, gstBps: 0, participantIds: ['a', 'b', 'c'] },
+      ],
+    })
+
+    expect(bill.grandTotalPaise).toBe(30000)
+    expect(bill.shares.map((s) => s.amountPaise)).toEqual([10000, 10000, 10000])
+  })
+})
+
+describe('itemized GST, Hamilton proportional allocation, and over-discount clamping', () => {
+  it('calculates fractional half-up GST on ₹133.33 @ 5%', () => {
+    const tax = calculateItemTaxPaise(13333, 500)
+    expect(tax).toBe(667)
+    expect(13333 + tax).toBe(14000)
+  })
+
+  it('allocates positive surcharges and negative discounts via Hamilton largest remainder', () => {
+    const weights = [
+      { participantId: 'a', weightPaise: 60000 },
+      { participantId: 'b', weightPaise: 30000 },
+      { participantId: 'c', weightPaise: 10000 },
+    ]
+    const surcharge = allocateProportionalPaise(5000, weights)
+    expect(surcharge).toEqual([
+      { participantId: 'a', amountPaise: 3000 },
+      { participantId: 'b', amountPaise: 1500 },
+      { participantId: 'c', amountPaise: 500 },
+    ])
+
+    const discount = allocateProportionalPaise(-5000, [
+      { participantId: 'a', weightPaise: 10000 },
+      { participantId: 'b', weightPaise: 10000 },
+      { participantId: 'c', weightPaise: 10000 },
+    ])
+    expect(discount).toEqual([
+      { participantId: 'a', amountPaise: -1667 },
+      { participantId: 'b', amountPaise: -1667 },
+      { participantId: 'c', amountPaise: -1666 },
+    ])
+    expect(discount.reduce((sum, d) => sum + d.amountPaise, 0)).toBe(-5000)
+  })
+
+  it('clamps over-discounts so grandTotalPaise > 0 and no diner share is negative', () => {
+    const bill = calculateItemizedBillPaise({
+      payerId: 'a',
+      items: [
+        { name: 'Tea', basePaise: 5000, gstBps: 0, participantIds: ['a', 'b'] },
+        { name: 'Toast', basePaise: 3000, gstBps: 0, participantIds: ['c'] },
+      ],
+      extraChargePaise: -20000,
+    })
+
+    expect(bill.grandTotalPaise).toBe(1)
+    expect(bill.adjustmentPaise).toBe(-7999)
+    for (const share of bill.shares) {
+      expect(share.amountPaise).toBeGreaterThanOrEqual(0)
+    }
+    expect(bill.shares.reduce((sum, s) => sum + s.amountPaise, 0)).toBe(1)
+  })
+})
+
+describe('settlements, retroactive edits, and debt simplification', () => {
+  const participants: BalanceParticipantInput[] = [
+    { id: 'a' },
+    { id: 'b' },
+    { id: 'c' },
+  ]
+
+  it('credits partial repayments without inflating totalTripSpendPaise', () => {
+    const expenses: BalanceExpenseInput[] = [
+      { id: 'e1', title: 'Dinner', splitType: 'equal', payerId: 'a', totalPaise: 90000 },
+    ]
+    const settlements: BalanceSettlementInput[] = [
+      { fromParticipantId: 'b', toParticipantId: 'a', amountPaise: 30000 },
+    ]
+
+    const result = computeTripBalances(participants, expenses, settlements)
+    expect(result.totalTripSpendPaise).toBe(90000)
+
+    const byId = new Map(result.balances.map((b) => [b.participantId, b]))
+    expect(byId.get('a')?.netPaise).toBe(30000)
+    expect(byId.get('b')?.netPaise).toBe(0)
+    expect(byId.get('c')?.netPaise).toBe(-30000)
+  })
+
+  it('flips direction into a refund when an expense is edited downward after settlement', () => {
+    const editedExpenses: BalanceExpenseInput[] = [
+      { id: 'e1', title: 'Dinner (corrected)', splitType: 'equal', payerId: 'a', totalPaise: 30000 },
+    ]
+    const priorSettlement: BalanceSettlementInput[] = [
+      { fromParticipantId: 'b', toParticipantId: 'a', amountPaise: 30000 },
+    ]
+
+    const result = computeTripBalances(participants, editedExpenses, priorSettlement)
+    const transfers = simplifyDebts(result.balances)
+    expect(transfers).toEqual([
+      { fromParticipantId: 'a', toParticipantId: 'b', amountPaise: 10000 },
+      { fromParticipantId: 'c', toParticipantId: 'b', amountPaise: 10000 },
+    ])
+  })
+
+  it('collapses debt chains and performs Pass 1 exact opposing-pair cancellation', () => {
+    // Debt chain: A owes B 20000, B owes C 20000 => net A=-20000, B=0, C=+20000
+    const chainExpenses: BalanceExpenseInput[] = [
+      { id: 'e1', title: 'Leg 1', splitType: 'subset', payerId: 'b', totalPaise: 20000, participantIds: ['a'] },
+      { id: 'e2', title: 'Leg 2', splitType: 'subset', payerId: 'c', totalPaise: 20000, participantIds: ['b'] },
+    ]
+    const chainBalances = computeTripBalances(participants, chainExpenses)
+    expect(simplifyDebts(chainBalances.balances)).toEqual([
+      { fromParticipantId: 'a', toParticipantId: 'c', amountPaise: 20000 },
+    ])
+
+    // Exact pair cancellation: [-50, -40, -30, +70, +50] -> 3 transfers (not 4)
+    const transfers = simplifyDebts([
+      { participantId: 'd1', netPaise: -5000 },
+      { participantId: 'd2', netPaise: -4000 },
+      { participantId: 'd3', netPaise: -3000 },
+      { participantId: 'c1', netPaise: 7000 },
+      { participantId: 'c2', netPaise: 5000 },
+    ])
+    expect(transfers).toHaveLength(3)
+    expect(transfers).toEqual([
+      { fromParticipantId: 'd1', toParticipantId: 'c2', amountPaise: 5000 },
+      { fromParticipantId: 'd2', toParticipantId: 'c1', amountPaise: 4000 },
+      { fromParticipantId: 'd3', toParticipantId: 'c1', amountPaise: 3000 },
+    ])
+  })
+
+  it('holds sum(net) === 0, zero middlemen, and exact zero-out across 1,000 randomized trips', () => {
+    const rand = createPrng(4202026)
+
+    for (let trip = 0; trip < 1000; trip += 1) {
+      const n = 2 + Math.floor(rand() * 6)
+      const tripParticipants: BalanceParticipantInput[] = Array.from({ length: n }, (_, i) => ({
+        id: `p${String(i)}`,
+      }))
+
+      const expenseCount = 1 + Math.floor(rand() * 6)
+      const tripExpenses: BalanceExpenseInput[] = []
+
+      for (let e = 0; e < expenseCount; e += 1) {
+        const payerId = tripParticipants[Math.floor(rand() * n)]!.id
+        const modeRoll = rand()
+
+        if (modeRoll < 0.34) {
+          tripExpenses.push({
+            id: `exp-${String(e)}`,
+            title: `Equal ${String(e)}`,
+            splitType: 'equal',
+            payerId,
+            totalPaise: 1 + Math.floor(rand() * 200000),
+          })
+        } else if (modeRoll < 0.67) {
+          const subset = tripParticipants
+            .filter(() => rand() > 0.4)
+            .map((p) => p.id)
+          const targetIds = subset.length > 0 ? subset : [tripParticipants[0]!.id]
+          tripExpenses.push({
+            id: `exp-${String(e)}`,
+            title: `Subset ${String(e)}`,
+            splitType: 'subset',
+            payerId,
+            totalPaise: 1 + Math.floor(rand() * 200000),
+            participantIds: targetIds,
+          })
+        } else {
+          const itemCount = 1 + Math.floor(rand() * 4)
+          const gstPool = [0, 500, 1200, 1800]
+          const items = Array.from({ length: itemCount }, (_, idx) => {
+            const diners = tripParticipants
+              .filter(() => rand() > 0.45)
+              .map((p) => p.id)
+            return {
+              id: `i-${String(idx)}`,
+              name: `Item ${String(idx)}`,
+              basePaise: 1 + Math.floor(rand() * 50000),
+              gstBps: gstPool[Math.floor(rand() * gstPool.length)]!,
+              participantIds: diners.length > 0 ? diners : [tripParticipants[0]!.id],
+            }
+          })
+          const extraChargePaise = Math.floor((rand() - 0.35) * 4000)
+          tripExpenses.push({
+            id: `exp-${String(e)}`,
+            title: `Itemized ${String(e)}`,
+            splitType: 'itemized',
+            payerId,
+            items,
+            extraChargePaise,
+          })
+        }
+      }
+
+      const initialResult = computeTripBalances(tripParticipants, tripExpenses)
+      const initialNetSum = initialResult.balances.reduce((sum, b) => sum + b.netPaise, 0)
+      expect(initialNetSum).toBe(0)
+
+      const netMap = new Map(initialResult.balances.map((b) => [b.participantId, b.netPaise]))
+      const plan = simplifyDebts(initialResult.balances)
+
+      const senders = new Set(plan.map((t) => t.fromParticipantId))
+      const receivers = new Set(plan.map((t) => t.toParticipantId))
+
+      for (const transfer of plan) {
+        expect(transfer.amountPaise).toBeGreaterThan(0)
+        expect(netMap.get(transfer.fromParticipantId)).toBeLessThan(0)
+        expect(netMap.get(transfer.toParticipantId)).toBeGreaterThan(0)
+        expect(receivers.has(transfer.fromParticipantId)).toBe(false)
+        expect(senders.has(transfer.toParticipantId)).toBe(false)
+      }
+
+      const settledResult = computeTripBalances(tripParticipants, tripExpenses, plan)
+      expect(settledResult.totalTripSpendPaise).toBe(initialResult.totalTripSpendPaise)
+      for (const balance of settledResult.balances) {
+        expect(balance.netPaise).toBe(0)
+      }
+    }
+  })
+})
+
+describe('UPI handle classification and URI builder', () => {
+  it('classifies valid VPAs, bare UPI numbers, and invalid handles', () => {
+    expect(classifyUpiHandle('  Charan.Kumar@okicici ')).toEqual({
+      kind: 'vpa',
+      normalized: 'charan.kumar@okicici',
+    })
+    expect(classifyUpiHandle('+91 98765 43210')).toEqual({
+      kind: 'upi_number',
+      normalized: '9876543210',
+    })
+    expect(classifyUpiHandle('12345678')).toEqual({
+      kind: 'upi_number',
+      normalized: '12345678',
+    })
+    expect(classifyUpiHandle('12345').kind).toBe('invalid')
+    expect(classifyUpiHandle('bad@@handle').kind).toBe('invalid')
+  })
+
+  it('builds P2P universal and fixed-amount UPI links without forbidden tags or + encoding', () => {
+    const links = buildUpiPaymentLinks({
+      vpa: 'charan@okicici',
+      payeeName: 'Charan Kumar',
+      amountPaise: 49800,
+      note: 'Arunachal Pradesh Trip Settlement — Very Long ASCII Note Exceeding Limit',
+    })
+
+    expect(links.universalUri).toBe(
+      'upi://pay?pa=charan%40okicici&pn=Charan%20Kumar&cu=INR',
+    )
+    expect(links.fixedAmountUri).toMatch(
+      /^upi:\/\/pay\?pa=charan%40okicici&pn=Charan%20Kumar&am=498\.00&cu=INR&tn=/,
+    )
+
+    // Strictly no forbidden merchant parameters or + space encoding
+    for (const uri of [links.universalUri, links.fixedAmountUri]) {
+      expect(uri).not.toContain('+')
+      expect(uri).not.toMatch(/[?&](mc|tr|orgid|mode)=/)
+    }
+    expect(links.universalUri).not.toContain('&am=')
+
+    const tnEncoded = links.fixedAmountUri.split('&tn=')[1]!
+    expect(decodeURIComponent(tnEncoded).length).toBeLessThanOrEqual(50)
+  })
+})
