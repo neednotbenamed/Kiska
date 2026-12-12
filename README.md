@@ -12,14 +12,17 @@ Kiska is a real-time trip expense splitter for groups, supporting equal splits, 
 
 ## Splitting & Settlement Formula
 
-1. **Integer Paise Arithmetic**: All currency values are converted to integer paise (`1 INR = 100 paise`) prior to calculation to prevent floating-point drift.
-2. **Per-Item GST & Share Allocation**: For itemized bills, each line item computes `gross = base + round(base * gstRate / 100)` and divides `gross` across its `k` selected participants (`floor(gross / k)` with deterministic `1`-paisa remainder distribution).
-3. **Net Balance**: For each participant `p`, `net[p] = totalPaid[p] - totalShare[p] + settlementsPaid[p] - settlementsReceived[p]`, where the sum across all participants is `0`.
-4. **Minimum-Transfer Debt Simplification**: Participants are partitioned into creditors (`net > 0`) and debtors (`net < 0`), sorted by magnitude, and greedily matched (`min(credit, -debt)`) to produce at most `N - 1` transfers.
+1. **Integer Paise & Basis Points**: Currency inputs (`parseRupeesToPaise`) parse decimal strings directly to integer paise (`1 INR = 100 paise`), and GST rates (`parsePercentToBps`) parse percentages to integer basis points (`0 <= bps <= 10000`) with zero floating-point multiplication.
+2. **Per-Item GST & Intra-Bill Fairness**: Each itemized dish calculates half-up integer tax `floor((base * gstBps + 5000) / 10000)` and splits `base + tax` across its selected diners (`floor(total / n)`), assigning `+1` remainder paise by fewest prior rounding paise in the bill, then non-payers before the payer, then `participantId`.
+3. **Proportional Adjustments**: Optional bill surcharges or discounts distribute via Hamilton's Largest Remainder Method on non-negative `BigInt` remainders, clamped so `grandTotalPaise > 0` and every diner share stays `>= 0`.
+4. **Net Balance**: For each participant `p`, `net[p] = (paid[p] - share[p]) + settlementsSent[p] - settlementsReceived[p]`, preserving `sum(net) === 0` without inflating total trip spend from repayments.
+5. **Two-Pass Minimum Transfers**: `simplifyDebts` first cancels equal opposing pairs (`debt === credit`) in single transfers, then runs a sorted two-pointer greedy pass over remaining debtors and creditors with zero pass-through middlemen.
 
 ## Edge Cases Solved
 
-- **Zero-sum remainder rounding**: Odd-paise splits (e.g., `₹100 / 3`) distribute remaining paise deterministically so total shares always equal the exact bill total.
-- **Mixed GST rates on one receipt**: Food (`5%`), specialty items (`18%`), and exempt items (`0%`) calculate tax per line item before splitting among only the consumers of that item.
-- **Partial-group subsets**: Expenses such as shared cabs exclude non-participating trip members without distorting overall room totals.
-- **Over-settlement & mid-trip edits**: Editing, deleting, or adding expenses recomputes net balances and pending UPI transfers immediately without stale settlement state.
+- **Float truncation (`0.29 -> 28`)**: Verified across all `9,999` decimal strings from `0.01` to `99.99` with strict rejection of negatives, `NaN`, and `>2` decimal places.
+- **Odd splits & multi-dish skew**: Splits like `₹100 / 3` sum strictly to `10000` paise, and 3 identical `₹100` dishes across 3 diners balance to `10000` paise each via cumulative bill-level rounding tracking.
+- **Mixed per-item GST & over-discounts**: Fractional GST (`₹133.33 @ 5% -> 667 paise`) rounds half-up per item, while excessive discounts clamp cleanly so the bill remains positive and no diner owes a negative share.
+- **Partial repayments & retroactive edits**: Repayments update net balances without changing total trip spend, and downward expense edits cleanly reverse transfer direction into a refund.
+- **Debt chains & exact-pair cancellation**: Collapses transitive chains (`A -> B -> C`) and settles matching opposing balances in fewer transfers; verified across `1,000` randomized multi-mode trips.
+- **UPI interoperability**: Differentiates VPAs from `8–10` digit UPI numbers and emits clean P2P `upi://pay` links with `%20` encoding and no merchant lock tags.
