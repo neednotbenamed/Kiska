@@ -7,6 +7,11 @@ export default defineConfig({
       '@': path.resolve(import.meta.dirname, './src'),
     },
   },
+  server: {
+    deps: {
+      inline: ['convex-test'],
+    },
+  },
   test: {
     include: [
       'shared/**/*.test.{ts,tsx}',

@@ -1,0 +1,212 @@
+// @vitest-environment edge-runtime
+import { ConvexError } from 'convex/values'
+import { describe, expect, it } from 'vitest'
+import { api } from '../_generated/api'
+import { createBackendTest } from '../../tests/convexHelpers'
+
+async function expectConvexErrorCode(
+  promise: Promise<unknown>,
+  expectedCode: string,
+): Promise<void> {
+  try {
+    await promise
+    throw new Error(`Expected ConvexError(${expectedCode}), but resolved`)
+  } catch (err) {
+    expect(err).toBeInstanceOf(ConvexError)
+    const data = (err as ConvexError<{ code: string; message: string }>).data
+    expect(data.code).toBe(expectedCode)
+  }
+}
+
+describe('Convex expenses, settlements, and Arunachal demo seeder', () => {
+  it('computes itemized GST server-side, cascade-deletes child items, and handles repayments + retroactive edits', async () => {
+    const t = createBackendTest()
+    const aarav = await t.mutation(api.trips.createTrip, {
+      name: 'Pondicherry',
+      hostName: 'Aarav',
+      pin: '1234',
+    })
+    const bhavya = await t.mutation(api.participants.joinOrClaimParticipant, {
+      code: aarav.code,
+      name: 'Bhavya',
+      pin: '2345',
+    })
+
+    // Create itemized bill (server calculates ₹600 + 5% GST = ₹630 = 63000)
+    const exp = await t.mutation(api.expenses.createExpense, {
+      code: aarav.code,
+      sessionToken: aarav.sessionToken,
+      title: 'Cafe Dinner',
+      paidById: aarav.participantId,
+      splitMode: 'itemized',
+      expenseDate: '2026-12-03',
+      items: [
+        {
+          name: 'Pasta',
+          basePaise: 60000,
+          gstBps: 500,
+          assignedParticipantIds: [aarav.participantId, bhavya.participantId],
+        },
+      ],
+    })
+    expect(exp.totalPaise).toBe(63000)
+
+    // Partial repayment of ₹200 (20000) preserves totalTripSpendPaise (63000)
+    const settlement = await t.mutation(api.settlements.recordSettlement, {
+      code: aarav.code,
+      sessionToken: bhavya.sessionToken,
+      fromParticipantId: bhavya.participantId,
+      toParticipantId: aarav.participantId,
+      amountPaise: 20000,
+    })
+
+    // Overpayment (> remaining ₹115 = 11500) is rejected
+    await expectConvexErrorCode(
+      t.mutation(api.settlements.recordSettlement, {
+        code: aarav.code,
+        sessionToken: bhavya.sessionToken,
+        fromParticipantId: bhavya.participantId,
+        toParticipantId: aarav.participantId,
+        amountPaise: 12000,
+      }),
+      'OVERPAYMENT',
+    )
+
+    // Non-debtor cannot pay
+    await expectConvexErrorCode(
+      t.mutation(api.settlements.recordSettlement, {
+        code: aarav.code,
+        sessionToken: aarav.sessionToken,
+        fromParticipantId: aarav.participantId,
+        toParticipantId: bhavya.participantId,
+        amountPaise: 1000,
+      }),
+      'INVALID_SETTLEMENT',
+    )
+
+    const ws1 = await t.query(api.trips.getTripWorkspace, { code: aarav.code })
+    expect(ws1!.dashboard.totalTripSpendPaise).toBe(63000)
+    expect(ws1!.dashboard.simplifiedTransfers).toEqual([
+      {
+        fromParticipantId: bhavya.participantId,
+        toParticipantId: aarav.participantId,
+        amountPaise: 11500,
+      },
+    ])
+
+    // Retroactive downward edit of expense to ₹300 (30000) flips direction into a ₹50 refund
+    await t.mutation(api.expenses.updateExpense, {
+      code: aarav.code,
+      sessionToken: aarav.sessionToken,
+      expenseId: exp.expenseId,
+      title: 'Cafe Dinner (corrected)',
+      paidById: aarav.participantId,
+      splitMode: 'equal',
+      expenseDate: '2026-12-03',
+      amountPaise: 30000,
+    })
+
+    const ws2 = await t.query(api.trips.getTripWorkspace, { code: aarav.code })
+    expect(ws2!.dashboard.totalTripSpendPaise).toBe(30000)
+    expect(ws2!.dashboard.simplifiedTransfers).toEqual([
+      {
+        fromParticipantId: aarav.participantId,
+        toParticipantId: bhavya.participantId,
+        amountPaise: 5000,
+      },
+    ])
+
+    // Undo settlement restores original ₹150 transfer
+    await t.mutation(api.settlements.deleteSettlement, {
+      code: aarav.code,
+      sessionToken: aarav.sessionToken,
+      settlementId: settlement.settlementId,
+    })
+
+    const ws3 = await t.query(api.trips.getTripWorkspace, { code: aarav.code })
+    expect(ws3!.dashboard.simplifiedTransfers).toEqual([
+      {
+        fromParticipantId: bhavya.participantId,
+        toParticipantId: aarav.participantId,
+        amountPaise: 15000,
+      },
+    ])
+
+    // Add another itemized bill then delete it -> verify child expenseItems cascade-delete
+    const exp2 = await t.mutation(api.expenses.createExpense, {
+      code: aarav.code,
+      sessionToken: aarav.sessionToken,
+      title: 'Snacks',
+      paidById: aarav.participantId,
+      splitMode: 'itemized',
+      expenseDate: '2026-12-03',
+      items: [
+        {
+          name: 'Tea',
+          basePaise: 1000,
+          gstBps: 500,
+          assignedParticipantIds: [aarav.participantId],
+        },
+      ],
+    })
+    await t.mutation(api.expenses.deleteExpense, {
+      code: aarav.code,
+      sessionToken: aarav.sessionToken,
+      expenseId: exp2.expenseId,
+    })
+    const remainingItems = await t.run(async (ctx) =>
+      ctx.db.query('expenseItems').collect(),
+    )
+    expect(remainingItems).toHaveLength(0)
+  })
+
+  it('spawns isolated Arunachal demo trips with exact benchmark math and distinct room codes', async () => {
+    const t = createBackendTest()
+    const demo1 = await t.mutation(api.demo.createArunachalDemoTrip, {})
+    const demo2 = await t.mutation(api.demo.createArunachalDemoTrip, {})
+
+    expect(demo1.code).not.toBe(demo2.code)
+
+    const ws = await t.query(api.trips.getTripWorkspace, {
+      code: demo1.code,
+      sessionToken: demo1.sessionToken,
+    })
+    expect(ws!.trip.isDemo).toBe(true)
+    expect(ws!.dashboard.totalTripSpendPaise).toBe(241000)
+    expect(ws!.dashboard.simplifiedTransfers).toHaveLength(3)
+
+    const byName = new Map(
+      ws!.participants.map((p) => [
+        p.name,
+        ws!.dashboard.balances.find((b) => b.participantId === p._id)!.netPaise,
+      ]),
+    )
+    expect(byName.get('Aarav')).toBe(8800)
+    expect(byName.get('Bhavya')).toBe(28800)
+    expect(byName.get('Charan')).toBe(49800)
+    expect(byName.get('Diya')).toBe(-87400)
+
+    const diya = ws!.participants.find((p) => p.name === 'Diya')!
+    expect(diya.upiNumber).toBe('9876543210')
+
+    // Demo room allows switching perspective without PIN
+    const switched = await t.mutation(api.auth.switchDemoPerspective, {
+      code: demo1.code,
+      participantId: diya._id,
+    })
+    expect(switched.participant.name).toBe('Diya')
+
+    // Summary batch query returns public stats cleanly
+    const summaries = await t.query(api.trips.getTripsSummaryByCodes, {
+      codes: [demo1.code, demo2.code, 'MISSING'],
+    })
+    expect(summaries).toHaveLength(2)
+    expect(summaries[0]).toMatchObject({
+      code: demo1.code,
+      participantCount: 4,
+      totalTripSpendPaise: 241000,
+      remainingTransfersCount: 3,
+      isDemo: true,
+    })
+  })
+})
