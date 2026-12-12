@@ -1,55 +1,25 @@
 # Kiska
 
-Real-time group expense splitting and settlement web application.
+Kiska is a real-time trip expense splitter for groups, supporting equal splits, participant subsets, and itemized bills with per-item GST. It computes exact paise-level balances and settles debts in the fewest possible UPI transfers.
 
-## Architecture
+## Database Schema
 
-- **`src/`** — React + Vite + TypeScript SPA with Tailwind CSS v4, shadcn/ui, GSAP, and React Router.
-- **`shared/`** — Pure, deterministic math and settlement logic shared between client and backend.
-- **`convex/`** — Convex reactive database, queries, mutations, and real-time sync.
+- **`rooms`**: Trip workspaces keyed by a short shareable room code (`roomKey`), title, currency (`INR`), and creation timestamp.
+- **`participants`**: Members belonging to a room, storing display name, optional UPI ID (`vpa`), and active status.
+- **`expenses`**: Recorded bills linked to a room and payer (`paidById`), supporting `equal`, `subset`, and `itemized` split modes with total amount in integer paise.
+- **`expenseItems`**: Line items for `itemized` expenses, storing item name, base amount in paise, GST rate (`0`, `5`, `12`, `18`), and assigned participant IDs.
+- **`settlements`**: Recorded payments between two participants in a room, tracked in integer paise with timestamp and settlement status.
 
-## Tech Stack
+## Splitting & Settlement Formula
 
-- **Frontend**: React 19, Vite, TypeScript (`strict`, `noUncheckedIndexedAccess`), Tailwind CSS v4, shadcn/ui, Lucide Icons, GSAP
-- **Backend**: Convex
-- **Testing**: Vitest
-- **Infra**: Vercel SPA rewrites, Cloudflare Quick Tunnels (`*.trycloudflare.com`), GitHub Actions CI
+1. **Integer Paise Arithmetic**: All currency values are converted to integer paise (`1 INR = 100 paise`) prior to calculation to prevent floating-point drift.
+2. **Per-Item GST & Share Allocation**: For itemized bills, each line item computes `gross = base + round(base * gstRate / 100)` and divides `gross` across its `k` selected participants (`floor(gross / k)` with deterministic `1`-paisa remainder distribution).
+3. **Net Balance**: For each participant `p`, `net[p] = totalPaid[p] - totalShare[p] + settlementsPaid[p] - settlementsReceived[p]`, where the sum across all participants is `0`.
+4. **Minimum-Transfer Debt Simplification**: Participants are partitioned into creditors (`net > 0`) and debtors (`net < 0`), sorted by magnitude, and greedily matched (`min(credit, -debt)`) to produce at most `N - 1` transfers.
 
-## Local Setup
+## Edge Cases Solved
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Copy `.env.example` to `.env.local` (populated automatically by `npx convex dev`):
-   ```bash
-   cp .env.example .env.local
-   ```
-3. Start the Convex dev server and Vite dev server:
-   ```bash
-   npx convex dev
-   npm run dev
-   ```
-4. For Cloudflare Quick Tunnel testing:
-   ```bash
-   npm run dev:tunnel
-   ```
-
-## Scripts
-
-- `npm run typecheck` — TypeScript type checking (`tsc -b --noEmit`)
-- `npm run test` — Vitest unit and integration tests (`vitest run`)
-- `npm run build` — Production build (`tsc -b && vite build`)
-- `npm run lint` — Oxlint static analysis
-
-## Schema
-
-Planned for Phase 1.
-
-## Settlement Formulas & Edge Cases
-
-Planned for Phase 2.
-
-## Demo
-
-Demo video link will be added upon completion.
+- **Zero-sum remainder rounding**: Odd-paise splits (e.g., `₹100 / 3`) distribute remaining paise deterministically so total shares always equal the exact bill total.
+- **Mixed GST rates on one receipt**: Food (`5%`), specialty items (`18%`), and exempt items (`0%`) calculate tax per line item before splitting among only the consumers of that item.
+- **Partial-group subsets**: Expenses such as shared cabs exclude non-participating trip members without distorting overall room totals.
+- **Over-settlement & mid-trip edits**: Editing, deleting, or adding expenses recomputes net balances and pending UPI transfers immediately without stale settlement state.
