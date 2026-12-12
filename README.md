@@ -4,11 +4,12 @@ Kiska is a real-time trip expense splitter for groups, supporting equal splits, 
 
 ## Database Schema
 
-- **`rooms`**: Trip workspaces keyed by a short shareable room code (`roomKey`), title, currency (`INR`), and creation timestamp.
-- **`participants`**: Members belonging to a room, storing display name, optional UPI ID (`vpa`), and active status.
-- **`expenses`**: Recorded bills linked to a room and payer (`paidById`), supporting `equal`, `subset`, and `itemized` split modes with total amount in integer paise.
-- **`expenseItems`**: Line items for `itemized` expenses, storing item name, base amount in paise, GST rate (`0`, `5`, `12`, `18`), and assigned participant IDs.
-- **`settlements`**: Recorded payments between two participants in a room, tracked in integer paise with timestamp and settlement status.
+- **`trips`** (`by_code`): Trip workspaces keyed by a unique 6-character uppercase code omitting `0/O/1/I/L`, title, `INR` currency, `hostParticipantId`, `isDemo` flag, and creation timestamp.
+- **`participants`** (`by_trip`, `by_trip_nameLower`): Trip members storing display name, normalized `nameLower`, optional `upiId` / `upiNumber`, `isClaimed` state, salted PBKDF2-SHA256 `passcodeHash` / `passcodeSalt`, brute-force lockout counters (`failedPinAttempts`, `pinLockedUntil`), and `role` (`host | member`).
+- **`sessions`** (`by_tokenHash`, `by_participant`, `by_trip`): Per-room 32-byte session tokens stored strictly as SHA-256 hashes with expiry timestamps.
+- **`expenses`** (`by_trip`): Server-authoritative bills (`equal | subset | itemized`) storing `paidById`, `createdById`, immutable `participantIds` snapshots, `subtotalPaise`, `totalTaxPaise`, `adjustmentPaise`, `totalPaise`, `computedShares`, and `expenseDate`.
+- **`expenseItems`** (`by_expense`, `by_trip`): Itemized line entries storing `name`, `basePaise`, `gstBps`, `taxPaise`, `totalPaise`, and `assignedParticipantIds`.
+- **`settlements`** (`by_trip`): Recorded repayments between two participants (`fromParticipantId`, `toParticipantId`, `amountPaise`, optional `note`, `paidAt`).
 
 ## Splitting & Settlement Formula
 
@@ -18,11 +19,20 @@ Kiska is a real-time trip expense splitter for groups, supporting equal splits, 
 4. **Net Balance**: For each participant `p`, `net[p] = (paid[p] - share[p]) + settlementsSent[p] - settlementsReceived[p]`, preserving `sum(net) === 0` without inflating total trip spend from repayments.
 5. **Two-Pass Minimum Transfers**: `simplifyDebts` first cancels equal opposing pairs (`debt === credit`) in single transfers, then runs a sorted two-pointer greedy pass over remaining debtors and creditors with zero pass-through middlemen.
 
+## REST HTTP Surface
+
+- `POST /api/trips` — Create a trip room and host session (`201`)
+- `GET /api/trips/:code` — Fetch room metadata and sanitized participants (`200`)
+- `GET /api/trips/:code/dashboard` — Fetch live trip spend, net balances, audit breakdown, and simplified transfers (`200`)
+- `GET /api/trips/:code/expenses` & `POST /api/trips/:code/expenses` — List or create server-validated expenses (Bearer token required on writes)
+- `GET /api/trips/:code/settlements` & `POST /api/trips/:code/settlements` — List or record overpayment-guarded settlements (Bearer token required on writes)
+
 ## Edge Cases Solved
 
 - **Float truncation (`0.29 -> 28`)**: Verified across all `9,999` decimal strings from `0.01` to `99.99` with strict rejection of negatives, `NaN`, and `>2` decimal places.
 - **Odd splits & multi-dish skew**: Splits like `₹100 / 3` sum strictly to `10000` paise, and 3 identical `₹100` dishes across 3 diners balance to `10000` paise each via cumulative bill-level rounding tracking.
 - **Mixed per-item GST & over-discounts**: Fractional GST (`₹133.33 @ 5% -> 667 paise`) rounds half-up per item, while excessive discounts clamp cleanly so the bill remains positive and no diner owes a negative share.
-- **Partial repayments & retroactive edits**: Repayments update net balances without changing total trip spend, and downward expense edits cleanly reverse transfer direction into a refund.
+- **Partial repayments, overpayment & retroactive edits**: Repayments update net balances without changing total trip spend, overpayments above `min(-net[from], net[to])` are rejected, and downward expense edits cleanly reverse transfer direction into a refund.
 - **Debt chains & exact-pair cancellation**: Collapses transitive chains (`A -> B -> C`) and settles matching opposing balances in fewer transfers; verified across `1,000` randomized multi-mode trips.
+- **PIN lockout, claiming & UPI protection**: Five consecutive failed PIN checks lock verification for 60s across atomic action/mutation boundaries; host PIN reset revokes sessions and enables case-insensitive re-claiming without losing balances; payout UPI updates require PIN verification in non-demo rooms; participants referenced in expenses or settlements cannot be deleted.
 - **UPI interoperability**: Differentiates VPAs from `8–10` digit UPI numbers and emits clean P2P `upi://pay` links with `%20` encoding and no merchant lock tags.
