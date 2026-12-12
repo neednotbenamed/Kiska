@@ -1,19 +1,19 @@
 # Kiska
 
-Kiska is a real-time group expense splitting and settlement web application.
+Real-time group expense splitting and settlement web application.
 
-## Architecture Overview
+## Architecture
 
-- **Frontend (`src/`)**: React + Vite + TypeScript SPA with Tailwind CSS v4, shadcn/ui, GSAP animations, and React Router.
-- **Shared Domain (`shared/`)**: Pure, deterministic math and settlement logic shared between client and backend.
-- **Backend (`convex/`)**: Convex reactive database, queries, mutations, and real-time sync.
+- **`src/`** — React + Vite + TypeScript SPA with Tailwind CSS v4, shadcn/ui, GSAP, and React Router.
+- **`shared/`** — Pure, deterministic math and settlement logic shared between client and backend.
+- **`convex/`** — Convex reactive database, queries, mutations, and real-time sync.
 
 ## Tech Stack
 
-- **UI**: React 19, Vite, TypeScript (`strict`, `noUncheckedIndexedAccess`), Tailwind CSS v4, shadcn/ui, Lucide Icons, GSAP
+- **Frontend**: React 19, Vite, TypeScript (`strict`, `noUncheckedIndexedAccess`), Tailwind CSS v4, shadcn/ui, Lucide Icons, GSAP
 - **Backend**: Convex
 - **Testing**: Vitest
-- **Deployment & Tunnels**: Vercel SPA rewrites, Cloudflare Quick Tunnels (`*.trycloudflare.com`), GitHub Actions CI
+- **Infra**: Vercel SPA rewrites, Cloudflare Quick Tunnels (`*.trycloudflare.com`), GitHub Actions CI
 
 ## Local Setup
 
@@ -21,7 +21,7 @@ Kiska is a real-time group expense splitting and settlement web application.
    ```bash
    npm install
    ```
-2. Copy `.env.example` to `.env.local` and set `VITE_CONVEX_URL` (populated automatically by `npx convex dev`):
+2. Copy `.env.example` to `.env.local` (populated automatically by `npx convex dev`):
    ```bash
    cp .env.example .env.local
    ```
@@ -35,20 +35,21 @@ Kiska is a real-time group expense splitting and settlement web application.
    npm run dev:tunnel
    ```
 
-## Verification
+## Scripts
 
-- `npm run typecheck` — TypeScript type checking
-- `npm run test` — Vitest unit and integration tests
-- `npm run build` — Production build
+- `npm run typecheck` — TypeScript type checking (`tsc -b --noEmit`)
+- `npm run test` — Vitest unit and integration tests (`vitest run`)
+- `npm run build` — Production build (`tsc -b && vite build`)
+- `npm run lint` — Oxlint static analysis
 
 ## Schema
 
-_To be documented in Phase 1._
+Planned for Phase 1.
 
 ## Settlement Formulas & Edge Cases
 
-_To be documented in Phase 2._
+Planned for Phase 2.
 
 ## Demo
 
-_Demo video link will be added upon completion._
+Demo video link will be added upon completion.
