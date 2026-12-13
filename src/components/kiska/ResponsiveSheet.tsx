@@ -56,7 +56,7 @@ export function ResponsiveSheet({
             {title}
           </SheetTitle>
           {description && (
-            <SheetDescription className="text-sm text-[#141413]/60">
+            <SheetDescription className="text-sm text-ink-muted">
               {description}
             </SheetDescription>
           )}

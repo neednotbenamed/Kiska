@@ -160,9 +160,9 @@ export function RoomEntryGate({
           <div>
             <p className="label-kicker">
               Room {formatRoomKey(trip.code)}
-              {trip.isDemo ? ' · Demo Workspace' : ''}
+              {trip.isDemo ? ' · Demo workspace' : ''}
             </p>
-            <h1 className="mt-1 font-serif text-2xl font-bold text-[#141413] sm:text-3xl">
+            <h1 className="mt-1 font-serif text-2xl font-semibold text-[#141413] sm:text-3xl">
               {trip.name}
             </h1>
           </div>
@@ -170,16 +170,16 @@ export function RoomEntryGate({
             type="button"
             variant="outline"
             onClick={onEnterViewOnly}
-            className="min-h-[44px] rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6] px-4 text-sm font-semibold text-[#141413] hover:bg-[#F3F1EA]"
+            className="min-h-[44px] rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6] px-4 text-sm font-medium text-[#141413] hover:bg-[#F3F1EA]"
           >
-            <Eye className="mr-2 size-4" />
+            <Eye className="mr-2 size-4" strokeWidth={1.5} />
             View Only
           </Button>
         </div>
 
         {trip.isDemo ? (
           <div className="mt-6 flex flex-col gap-4">
-            <p className="text-sm text-[#141413]/85">
+            <p className="text-sm text-ink-secondary">
               Choose any trip friend to enter the Arunachal Demo workspace immediately (no PIN needed):
             </p>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -190,10 +190,10 @@ export function RoomEntryGate({
                   variant="outline"
                   disabled={submitting}
                   onClick={() => handleDemoPick(p._id)}
-                  className="min-h-[48px] justify-start gap-2 rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6] px-3 text-sm font-semibold text-[#141413] hover:border-[#141413] hover:bg-[#F3F1EA]"
+                  className="min-h-[48px] justify-start gap-2 rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6] px-3 text-sm font-medium text-[#141413] hover:border-[#141413] hover:bg-[#F3F1EA]"
                 >
                   <span
-                    className="size-2.5 shrink-0 rounded-full"
+                    className="size-2 shrink-0 rounded-full"
                     style={{ backgroundColor: p.avatarColor }}
                   />
                   <span className="truncate">{p.name}</span>
@@ -205,7 +205,7 @@ export function RoomEntryGate({
           <div className="mt-6 flex flex-col gap-6">
             {claimedParticipants.length > 0 && (
               <div className="flex flex-col gap-2">
-                <span className="label-kicker">Sign In as Existing Member</span>
+                <span className="label-kicker">Sign in as existing member</span>
                 <div className="flex flex-wrap gap-2">
                   {claimedParticipants.map((p) => {
                     const active =
@@ -219,16 +219,16 @@ export function RoomEntryGate({
                           setMode({ kind: 'login', participant: p })
                         }}
                         className={cn(
-                          'inline-flex min-h-[44px] items-center gap-2 rounded-[8px] border px-3.5 text-sm font-semibold transition-colors',
+                          'inline-flex min-h-[44px] items-center gap-2 rounded-[8px] border px-3 text-sm font-medium transition-colors',
                           active
                             ? 'border-[#141413] bg-[#141413] text-[#FFFFFF]'
-                            : 'border-[#E6E4DD] bg-[#F3F1EA] text-[#141413] hover:border-[#141413]/40',
+                            : 'border-[#E6E4DD] bg-[#F3F1EA] text-[#141413] hover:border-[#C9C6BC]',
                         )}
                       >
-                        <KeyRound className="size-3.5" />
+                        <KeyRound className="size-4" strokeWidth={1.5} />
                         <span>{p.name}</span>
                         {p.role === 'host' && (
-                          <span className="text-xs opacity-70">Host</span>
+                          <span className="text-xs text-ink-muted">Host</span>
                         )}
                       </button>
                     )
@@ -239,7 +239,7 @@ export function RoomEntryGate({
 
             {unclaimedParticipants.length > 0 && (
               <div className="flex flex-col gap-2">
-                <span className="label-kicker">Claim an Unclaimed Profile</span>
+                <span className="label-kicker">Claim an unclaimed profile</span>
                 <div className="flex flex-wrap gap-2">
                   {unclaimedParticipants.map((p) => {
                     const active =
@@ -253,13 +253,13 @@ export function RoomEntryGate({
                           setMode({ kind: 'claim', participant: p })
                         }}
                         className={cn(
-                          'inline-flex min-h-[44px] items-center gap-2 rounded-[8px] border px-3.5 text-sm font-semibold transition-colors',
+                          'inline-flex min-h-[44px] items-center gap-2 rounded-[8px] border px-3 text-sm font-medium transition-colors',
                           active
                             ? 'border-[#141413] bg-[#141413] text-[#FFFFFF]'
-                            : 'border-[#E6E4DD] bg-[#FAF9F6] text-[#141413] hover:border-[#141413]/40',
+                            : 'border-[#E6E4DD] bg-[#FAF9F6] text-[#141413] hover:border-[#C9C6BC]',
                         )}
                       >
-                        <UserCheck className="size-3.5" />
+                        <UserCheck className="size-4" strokeWidth={1.5} />
                         <span>{p.name}</span>
                       </button>
                     )
@@ -269,7 +269,7 @@ export function RoomEntryGate({
             )}
 
             <div className="flex items-center justify-between border-t border-[#E6E4DD] pt-4">
-              <span className="text-sm text-[#141413]/75">
+              <span className="text-sm text-ink-secondary">
                 Not listed yet?
               </span>
               <Button
@@ -280,13 +280,13 @@ export function RoomEntryGate({
                   setMode({ kind: 'join' })
                 }}
                 className={cn(
-                  'min-h-[44px] rounded-[8px] px-4 text-sm font-semibold',
+                  'min-h-[44px] rounded-[8px] px-4 text-sm font-medium',
                   mode.kind === 'join'
                     ? 'bg-[#141413] text-[#FFFFFF]'
                     : 'border-[#E6E4DD] bg-[#FFFFFF] text-[#141413] hover:bg-[#F3F1EA]',
                 )}
               >
-                <UserPlus className="mr-2 size-4" />
+                <UserPlus className="mr-2 size-4" strokeWidth={1.5} />
                 Join as New Friend
               </Button>
             </div>
@@ -303,8 +303,8 @@ export function RoomEntryGate({
                 </p>
 
                 {mode.kind === 'join' && (
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="gate-join-name" className="text-sm font-semibold">
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="gate-join-name" className="text-sm font-medium">
                       Your Name
                     </Label>
                     <Input
@@ -332,8 +332,8 @@ export function RoomEntryGate({
                   />
                 )}
 
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="gate-pin" className="text-sm font-semibold">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="gate-pin" className="text-sm font-medium">
                     {mode.kind === 'login'
                       ? 'Enter your 4-digit PIN'
                       : 'Set a 4-digit PIN'}
@@ -353,7 +353,7 @@ export function RoomEntryGate({
                 </div>
 
                 {error && (
-                  <p role="alert" className="text-sm font-semibold text-[#C2412D]">
+                  <p role="alert" className="text-sm font-medium text-[#C2412D]">
                     {error}
                   </p>
                 )}
@@ -361,7 +361,7 @@ export function RoomEntryGate({
                 <Button
                   type="submit"
                   disabled={submitting}
-                  className="min-h-[44px] rounded-[8px] bg-[#141413] text-sm font-semibold text-[#FFFFFF] hover:bg-[#141413]/90"
+                  className="min-h-[44px] rounded-[8px] bg-[#141413] text-sm font-medium text-[#FFFFFF] hover:bg-[#141413]/90"
                 >
                   {submitting
                     ? 'Verifying...'

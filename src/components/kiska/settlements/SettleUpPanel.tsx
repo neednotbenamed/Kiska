@@ -1,15 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useMutation } from 'convex/react'
-import {
-  ArrowRight,
-  CheckCircle2,
-  Copy,
-  RotateCcw,
-} from 'lucide-react'
+import { ArrowRight, CheckCircle2, Copy, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatPaiseToINR } from '../../../../shared/math'
 import { api } from '../../../../convex/_generated/api'
 import { Button } from '@/components/ui/button'
+import { RollingLabelButton } from '@/components/kiska/motion/RollingLabelButton'
 import {
   MarkPaidSheet,
   type MarkPaidIntent,
@@ -22,6 +18,7 @@ import {
   UpiQrModal,
   type UpiModalIntent,
 } from '@/components/kiska/settlements/UpiQrModal'
+import { useSettledReveal } from '@/hooks/useGsapLedgerMotion'
 import { buildRoomShareUrl, copyTextToClipboard } from '@/lib/clipboard'
 import { extractErrorMessage, formatTimestamp } from '@/lib/format'
 import type {
@@ -95,6 +92,9 @@ export function SettleUpPanel({
   onSwitchToLedger,
 }: SettleUpPanelProps) {
   const deleteSettlement = useMutation(api.settlements.deleteSettlement)
+  const settledRef = useRef<HTMLDivElement | null>(null)
+  const isAllSettled = hasExpenses && transfers.length === 0
+  useSettledReveal(settledRef, isAllSettled)
 
   const [qrState, setQrState] = useState<{
     transfer: WorkspaceTransfer
@@ -157,6 +157,7 @@ export function SettleUpPanel({
     } else {
       toast.error('Clipboard copy unavailable')
     }
+    return ok
   }
 
   const handleCopyReminder = async (transfer: WorkspaceTransfer) => {
@@ -173,6 +174,7 @@ export function SettleUpPanel({
     } else {
       toast.error('Clipboard copy unavailable')
     }
+    return ok
   }
 
   const handleUndoSettlement = async (settlement: WorkspaceSettlement) => {
@@ -209,9 +211,7 @@ export function SettleUpPanel({
             {params.title} ({String(params.items.length)})
           </h3>
           {params.helperNote && (
-            <span className="text-xs text-[#141413]/60">
-              {params.helperNote}
-            </span>
+            <span className="text-xs text-ink-muted">{params.helperNote}</span>
           )}
         </div>
 
@@ -242,18 +242,16 @@ export function SettleUpPanel({
       <section aria-label="Minimum transfers" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="label-kicker">
-            MINIMUM TRANSFERS ({String(transfers.length)})
+            Minimum transfers ({String(transfers.length)})
           </h2>
 
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleCopySummary}
-            className="min-h-[44px] rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3.5 text-xs font-semibold text-[#141413] hover:bg-[#F3F1EA] md:min-h-[36px]"
-          >
-            <Copy className="mr-1.5 size-3.5" />
-            Copy WhatsApp Summary
-          </Button>
+          <RollingLabelButton
+            idleLabel="Copy WhatsApp Summary"
+            copiedLabel="Copied"
+            idleIcon={<Copy className="size-4 text-ink-muted" strokeWidth={1.5} />}
+            onAction={handleCopySummary}
+            className="border border-[#E6E4DD] bg-[#FFFFFF] px-4 text-[#141413] hover:bg-[#F3F1EA]"
+          />
         </div>
 
         {!hasExpenses && transfers.length === 0 ? (
@@ -261,29 +259,33 @@ export function SettleUpPanel({
             <h3 className="font-serif text-xl font-semibold text-[#141413]">
               No expenses to settle yet
             </h3>
-            <p className="mx-auto mt-1.5 max-w-[44ch] text-sm text-[#141413]/65">
+            <p className="mx-auto mt-2 max-w-[44ch] text-sm text-ink-secondary">
               Log your first meal, cab, or itemized bill to calculate minimum transfers across the group.
             </p>
             <Button
               type="button"
               onClick={onSwitchToLedger}
-              className="mt-5 min-h-[44px] rounded-[8px] bg-[#141413] px-5 text-sm font-semibold text-[#FFFFFF]"
+              className="mt-5 min-h-[44px] rounded-[8px] bg-[#141413] px-5 text-sm font-medium text-[#FFFFFF]"
             >
               View Expenses Ledger
             </Button>
           </div>
         ) : transfers.length === 0 ? (
           <div
+            ref={settledRef}
             data-testid="all-settled-state"
             className="rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] px-6 py-10 text-center"
           >
-            <div className="mx-auto flex size-11 items-center justify-center rounded-full bg-[#ECF7F2] text-[#0F6E4A]">
-              <CheckCircle2 className="size-5" />
+            <div
+              data-settled-badge
+              className="mx-auto flex size-12 items-center justify-center rounded-[12px] bg-[#ECF7F2] text-[#0F6E4A]"
+            >
+              <CheckCircle2 className="size-5" strokeWidth={1.5} />
             </div>
             <h3 className="mt-3 font-serif text-xl font-semibold text-[#141413]">
-              All Settled
+              All settled
             </h3>
-            <p className="mt-1 text-sm font-semibold text-[#0F6E4A] tabular-nums">
+            <p className="mt-1 text-sm font-medium text-[#0F6E4A] tabular-nums">
               ₹0.00 remaining across all friends
             </p>
           </div>
@@ -291,21 +293,21 @@ export function SettleUpPanel({
           <div className="flex flex-col gap-5">
             {renderBucket({
               testId: 'section-you-owe',
-              title: 'YOU OWE',
+              title: 'You owe',
               items: partitioned.youOwe,
               role: 'pay',
             })}
             {renderBucket({
               testId: 'section-owed-to-you',
-              title: 'OWED TO YOU',
+              title: 'Owed to you',
               items: partitioned.owedToYou,
               role: 'receive',
             })}
             {renderBucket({
               testId: 'section-other-transfers',
               title: currentParticipant
-                ? 'OTHER GROUP TRANSFERS'
-                : 'ALL GROUP TRANSFERS',
+                ? 'Other group transfers'
+                : 'All group transfers',
               helperNote: currentParticipant
                 ? 'Between other trip members'
                 : 'Sign in as a friend to pay or record repayments',
@@ -319,13 +321,13 @@ export function SettleUpPanel({
       {/* Settlement History Section */}
       <section aria-label="Settlement history" className="flex flex-col gap-3">
         <h2 className="label-kicker">
-          SETTLEMENT HISTORY ({String(settlements.length)})
+          Settlement history ({String(settlements.length)})
         </h2>
 
         {settlements.length === 0 ? (
           <div className="rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] px-6 py-8 text-center">
-            <p className="text-sm text-[#141413]/65">
-              No repayments recorded yet.
+            <p className="text-sm text-ink-secondary">
+              No repayments recorded yet
             </p>
           </div>
         ) : (
@@ -348,30 +350,31 @@ export function SettleUpPanel({
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="flex items-center gap-1.5 font-serif text-base font-semibold text-[#141413]">
+                      <span className="flex items-center gap-2 font-serif text-base font-semibold text-[#141413]">
                         <span>{fromName}</span>
                         <ArrowRight
-                          className="size-3.5 text-[#141413]/50"
+                          className="size-4 text-ink-muted"
+                          strokeWidth={1.5}
                           aria-hidden="true"
                         />
                         <span>{toName}</span>
                       </span>
 
                       {settlement.note && (
-                        <span className="rounded-[6px] border border-[#E6E4DD] bg-[#F3F1EA] px-2 py-0.5 text-[11px] font-semibold text-[#141413]/80">
+                        <span className="rounded-[6px] border border-[#E6E4DD] bg-[#F3F1EA] px-2 py-0.5 text-xs font-medium text-ink-secondary">
                           {settlement.note}
                         </span>
                       )}
                     </div>
 
-                    <p className="mt-1 text-xs text-[#141413]/60 tabular-nums">
+                    <p className="mt-1 text-xs text-ink-muted tabular-nums">
                       {formatTimestamp(settlement.paidAt)} · Logged by{' '}
                       {loggerName}
                     </p>
                   </div>
 
                   <div className="flex items-center justify-between gap-3 sm:justify-end">
-                    <span className="font-serif text-lg font-bold text-[#0F6E4A] tabular-nums">
+                    <span className="font-serif text-lg font-semibold text-[#0F6E4A] tabular-nums">
                       {formatPaiseToINR(settlement.amountPaise)}
                     </span>
 
@@ -386,13 +389,13 @@ export function SettleUpPanel({
                       }
                       onClick={() => handleUndoSettlement(settlement)}
                       className={cn(
-                        'min-h-[44px] rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold md:min-h-[36px]',
+                        'min-h-[44px] rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-medium md:min-h-[36px]',
                         canEdit
-                          ? 'text-[#C2412D] hover:border-[#C2412D]/40 hover:bg-[#FDF1EE]'
-                          : 'cursor-not-allowed text-[#141413]/40',
+                          ? 'text-[#C2412D] hover:border-[#C2412D] hover:bg-[#FDF1EE]'
+                          : 'cursor-not-allowed text-ink-muted',
                       )}
                     >
-                      <RotateCcw className="mr-1.5 size-3.5" />
+                      <RotateCcw className="mr-2 size-4" strokeWidth={1.5} />
                       {isUndoing ? 'Undoing...' : 'Undo'}
                     </Button>
                   </div>

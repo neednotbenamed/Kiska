@@ -140,6 +140,36 @@ export function formatPaiseToINR(
   return `₹${formatted}`
 }
 
+export interface FormattedINRParts {
+  fullText: string
+  wholeWithSign: string
+  fractionPart: string
+}
+
+/**
+ * Splits integer paise into whole rupee display with sign prefix (e.g. "₹2,410",
+ * "+₹498", "-₹874") and two-digit fractional paise (".00") for editorial numerals.
+ */
+export function formatPaiseParts(
+  paise: number,
+  options?: { showSign?: boolean },
+): FormattedINRParts {
+  const fullText = formatPaiseToINR(paise, options)
+  const dotIdx = fullText.lastIndexOf('.')
+  if (dotIdx === -1) {
+    return {
+      fullText,
+      wholeWithSign: fullText,
+      fractionPart: '',
+    }
+  }
+  return {
+    fullText,
+    wholeWithSign: fullText.slice(0, dotIdx),
+    fractionPart: fullText.slice(dotIdx),
+  }
+}
+
 /**
  * Converts a GST percentage string or number (e.g. 5, 18, "2.5") strictly to
  * integer basis points (500, 1800, 250) within [0, 10000].

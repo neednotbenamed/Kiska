@@ -175,7 +175,7 @@ function ManageFriendsInner({
     >
       <div className="flex flex-col gap-6">
         {/* Roster */}
-        <section className="flex flex-col gap-2.5">
+        <section className="flex flex-col gap-3">
           <h3 className="label-kicker">
             Roster ({participants.length})
           </h3>
@@ -190,35 +190,35 @@ function ManageFriendsInner({
               return (
                 <div
                   key={p._id}
-                  className="flex flex-col justify-between gap-2.5 p-4 sm:flex-row sm:items-center"
+                  className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center"
                 >
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-serif text-base font-semibold text-[#141413]">
                         {p.name}
                       </span>
                       {p.role === 'host' && (
-                        <span className="rounded bg-[#F3F1EA] px-1.5 py-0.5 text-[10px] font-semibold text-[#141413]/75">
+                        <span className="rounded-[6px] bg-[#F3F1EA] px-2 py-0.5 text-xs font-medium text-ink-secondary">
                           Host
                         </span>
                       )}
                       {p.isClaimed ? (
-                        <span className="rounded bg-[#ECF7F2] px-1.5 py-0.5 text-[10px] font-semibold text-[#0F6E4A]">
+                        <span className="rounded-[6px] bg-[#ECF7F2] px-2 py-0.5 text-xs font-medium text-[#0F6E4A]">
                           Claimed
                         </span>
                       ) : (
-                        <span className="rounded bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-semibold text-[#B45309]">
+                        <span className="rounded-[6px] bg-[#FEF3C7] px-2 py-0.5 text-xs font-medium text-[#B45309]">
                           Unclaimed
                         </span>
                       )}
                     </div>
 
-                    <p className="mt-0.5 text-xs text-[#141413]/65 tabular-nums">
+                    <p className="mt-1 text-xs text-ink-muted tabular-nums">
                       {p.upiId ? `UPI ID: ${p.upiId}` : 'UPI not set'}
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     {canReset &&
                       (confirmResetId === p._id ? (
                         <div className="flex items-center gap-1">
@@ -227,7 +227,7 @@ function ManageFriendsInner({
                             size="sm"
                             disabled={busyId === p._id}
                             onClick={() => handleResetPin(p._id)}
-                            className="min-h-[36px] rounded-[8px] bg-[#C2412D] px-2.5 text-xs font-semibold text-[#FFFFFF]"
+                            className="min-h-[36px] rounded-[8px] bg-[#C2412D] px-3 text-xs font-medium text-[#FFFFFF]"
                           >
                             Confirm Reset
                           </Button>
@@ -236,7 +236,7 @@ function ManageFriendsInner({
                             size="sm"
                             variant="outline"
                             onClick={() => setConfirmResetId(null)}
-                            className="min-h-[36px] rounded-[8px] border-[#E6E4DD] px-2.5 text-xs"
+                            className="min-h-[36px] rounded-[8px] border-[#E6E4DD] px-3 text-xs"
                           >
                             Cancel
                           </Button>
@@ -247,9 +247,9 @@ function ManageFriendsInner({
                           size="sm"
                           variant="outline"
                           onClick={() => setConfirmResetId(p._id)}
-                          className="min-h-[44px] rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6] px-3 text-xs font-semibold text-[#141413] md:min-h-[36px]"
+                          className="min-h-[44px] rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6] px-3 text-xs font-medium text-[#141413] md:min-h-[36px]"
                         >
-                          <RotateCcw className="mr-1 size-3.5" />
+                          <RotateCcw className="mr-1 size-4" strokeWidth={1.5} />
                           Reset PIN
                         </Button>
                       ))}
@@ -260,9 +260,9 @@ function ManageFriendsInner({
                         disabled={busyId === p._id}
                         aria-label={`Delete ${p.name}`}
                         onClick={() => handleDeleteFriend(p)}
-                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] border border-[#E6E4DD] text-[#141413]/65 hover:border-[#C2412D]/40 hover:bg-[#FDF1EE] hover:text-[#C2412D] md:min-h-[38px] md:min-w-[38px]"
+                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] border border-[#E6E4DD] text-ink-muted transition-colors hover:border-[#C2412D] hover:bg-[#FDF1EE] hover:text-[#C2412D] md:min-h-[36px] md:min-w-[36px]"
                       >
-                        <Trash2 className="size-4" />
+                        <Trash2 className="size-4" strokeWidth={1.5} />
                       </button>
                     )}
                   </div>
@@ -279,18 +279,18 @@ function ManageFriendsInner({
             className="flex flex-col gap-3 rounded-[12px] border border-[#E6E4DD] bg-[#FAF9F6] p-4"
           >
             <div className="flex items-center gap-2">
-              <UserPlus className="size-4 text-[#141413]" />
+              <UserPlus className="size-4 text-[#141413]" strokeWidth={1.5} />
               <h3 className="font-serif text-base font-semibold text-[#141413]">
                 Add Friend Manually
               </h3>
             </div>
-            <p className="text-xs text-[#141413]/65">
-              Adds an unclaimed profile mid-trip without modifying past expense snapshots.
+            <p className="text-xs text-ink-secondary">
+              Adds an unclaimed profile mid-trip without modifying past expense snapshots
             </p>
 
             <div className="flex flex-col gap-3">
               <div className="flex flex-col gap-1">
-                <Label htmlFor="manual-friend-name" className="text-xs font-semibold">
+                <Label htmlFor="manual-friend-name" className="text-xs font-medium">
                   Name
                 </Label>
                 <Input
@@ -317,7 +317,7 @@ function ManageFriendsInner({
             </div>
 
             {addError && (
-              <p role="alert" className="text-xs font-semibold text-[#C2412D]">
+              <p role="alert" className="text-xs font-medium text-[#C2412D]">
                 {addError}
               </p>
             )}
@@ -325,7 +325,7 @@ function ManageFriendsInner({
             <Button
               type="submit"
               disabled={adding}
-              className="min-h-[44px] rounded-[8px] bg-[#141413] text-xs font-semibold text-[#FFFFFF] hover:bg-[#141413]/90"
+              className="min-h-[44px] rounded-[8px] bg-[#141413] text-xs font-medium text-[#FFFFFF] hover:bg-[#141413]/90"
             >
               {adding ? 'Adding...' : 'Add Unclaimed Friend'}
             </Button>
@@ -339,15 +339,15 @@ function ManageFriendsInner({
             className="flex flex-col gap-3 rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-4"
           >
             <div className="flex items-center gap-2">
-              <KeyRound className="size-4 text-[#141413]" />
+              <KeyRound className="size-4 text-[#141413]" strokeWidth={1.5} />
               <h3 className="font-serif text-base font-semibold text-[#141413]">
                 My UPI Payout Details
               </h3>
             </div>
-            <p className="text-xs text-[#141413]/65">
+            <p className="text-xs text-ink-secondary">
               {trip.isDemo
-                ? 'Demo mode lets you update payout details without PIN verification.'
-                : 'PIN verification prevents peers from changing your payout QR.'}
+                ? 'Demo mode lets you update payout details without PIN verification'
+                : 'PIN verification prevents peers from changing your payout QR'}
             </p>
 
             <UpiIdInput
@@ -365,7 +365,7 @@ function ManageFriendsInner({
 
             {!trip.isDemo && (
               <div className="flex flex-col gap-1">
-                <Label htmlFor="my-upi-pin" className="text-xs font-semibold">
+                <Label htmlFor="my-upi-pin" className="text-xs font-medium">
                   Confirm Your 4-Digit PIN
                 </Label>
                 <Input
@@ -384,7 +384,7 @@ function ManageFriendsInner({
             )}
 
             {upiError && (
-              <p role="alert" className="text-xs font-semibold text-[#C2412D]">
+              <p role="alert" className="text-xs font-medium text-[#C2412D]">
                 {upiError}
               </p>
             )}
@@ -393,7 +393,7 @@ function ManageFriendsInner({
               type="submit"
               variant="outline"
               disabled={savingUpi}
-              className="min-h-[44px] rounded-[8px] border-[#141413] bg-[#FFFFFF] text-xs font-semibold text-[#141413] hover:bg-[#F3F1EA]"
+              className="min-h-[44px] rounded-[8px] border-[#141413] bg-[#FFFFFF] text-xs font-medium text-[#141413] hover:bg-[#F3F1EA]"
             >
               {savingUpi ? 'Updating...' : 'Save UPI Details'}
             </Button>

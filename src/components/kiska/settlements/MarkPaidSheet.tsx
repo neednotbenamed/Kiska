@@ -158,12 +158,12 @@ function MarkPaidSheetInner({
   }
 
   const footerContent = (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-3">
       {error && (
         <p
           role="alert"
           data-testid="mark-paid-error"
-          className="rounded-[8px] border border-[#C2412D]/25 bg-[#FDF1EE] px-3 py-2 text-xs font-semibold text-[#C2412D]"
+          className="rounded-[8px] border border-[#C2412D]/25 bg-[#FDF1EE] px-3 py-2 text-xs font-medium text-[#C2412D]"
         >
           {error}
         </p>
@@ -172,7 +172,7 @@ function MarkPaidSheetInner({
         type="submit"
         form="kiska-mark-paid-form"
         disabled={saving}
-        className="min-h-[44px] w-full rounded-[8px] bg-[#141413] text-sm font-semibold text-[#FFFFFF] hover:bg-[#141413]/90"
+        className="min-h-[44px] w-full rounded-[8px] bg-[#141413] text-sm font-medium text-[#FFFFFF] hover:bg-[#141413]/90"
       >
         {saving ? 'Recording...' : submitLabel}
       </Button>
@@ -184,7 +184,7 @@ function MarkPaidSheetInner({
       open={open}
       onOpenChange={onOpenChange}
       title={sheetTitle}
-      description="Record a full or partial repayment without changing Total Trip Cost."
+      description="Record a full or partial repayment without changing Total trip cost"
       footer={footerContent}
       desktopMaxWidthClass="md:max-w-[460px]"
     >
@@ -197,24 +197,25 @@ function MarkPaidSheetInner({
           <div className="flex items-center gap-2 font-serif text-base font-semibold text-[#141413]">
             <span>{fromName}</span>
             <ArrowRight
-              className="size-4 text-[#141413]/50"
+              className="size-4 text-ink-muted"
+              strokeWidth={1.5}
               aria-hidden="true"
             />
             <span>{toName}</span>
           </div>
 
           <div className="text-right">
-            <span className="block text-[11px] font-semibold text-[#141413]/60">
+            <span className="block text-xs font-medium text-ink-muted">
               Remaining
             </span>
-            <span className="font-serif text-base font-bold text-[#141413] tabular-nums">
+            <span className="font-serif text-base font-semibold text-[#141413] tabular-nums">
               {formatPaiseToINR(maxAllowedPaise)}
             </span>
           </div>
         </div>
 
         <div className="flex flex-col gap-2">
-          <Label htmlFor="mark-paid-amount" className="text-xs font-semibold">
+          <Label htmlFor="mark-paid-amount" className="text-xs font-medium">
             Amount Paid (₹)
           </Label>
           <Input
@@ -226,7 +227,7 @@ function MarkPaidSheetInner({
               if (error) setError(null)
             }}
             placeholder={paiseToInputString(transfer.amountPaise)}
-            className="h-11 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] font-serif text-lg font-bold tabular-nums"
+            className="h-11 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] font-serif text-lg font-semibold tabular-nums"
           />
 
           <div className="flex flex-wrap items-center gap-2">
@@ -236,7 +237,7 @@ function MarkPaidSheetInner({
                 setAmountDraft(paiseToInputString(transfer.amountPaise))
                 if (error) setError(null)
               }}
-              className="min-h-[44px] rounded-[8px] border border-[#E6E4DD] bg-[#F3F1EA] px-3 text-xs font-semibold text-[#141413] transition-colors hover:border-[#141413]/40 md:min-h-[36px]"
+              className="min-h-[44px] rounded-[8px] border border-[#E6E4DD] bg-[#F3F1EA] px-3 text-xs font-medium text-[#141413] transition-colors hover:border-[#C9C6BC] md:min-h-[36px]"
             >
               Full Amount ({formatPaiseToINR(transfer.amountPaise)})
             </button>
@@ -248,7 +249,7 @@ function MarkPaidSheetInner({
                   setAmountDraft(paiseToInputString(halfPaise))
                   if (error) setError(null)
                 }}
-                className="min-h-[44px] rounded-[8px] border border-[#E6E4DD] bg-[#F3F1EA] px-3 text-xs font-semibold text-[#141413] transition-colors hover:border-[#141413]/40 md:min-h-[36px]"
+                className="min-h-[44px] rounded-[8px] border border-[#E6E4DD] bg-[#F3F1EA] px-3 text-xs font-medium text-[#141413] transition-colors hover:border-[#C9C6BC] md:min-h-[36px]"
               >
                 50% ({formatPaiseToINR(halfPaise)})
               </button>
@@ -257,7 +258,7 @@ function MarkPaidSheetInner({
         </div>
 
         <div className="flex flex-col gap-2">
-          <Label htmlFor="mark-paid-note" className="text-xs font-semibold">
+          <Label htmlFor="mark-paid-note" className="text-xs font-medium">
             Payment Note (Optional)
           </Label>
           <Input

@@ -4,8 +4,10 @@ import {
   buildUpiPaymentLinks,
   calculateItemizedBillPaise,
   calculateItemTaxPaise,
+  computeSettlementProgress,
   computeTripBalances,
   detectUpiProvider,
+  formatPaiseParts,
   formatPaiseToINR,
   MathValidationError,
   parsePercentToBps,
@@ -565,5 +567,54 @@ describe('UPI VPA validation, provider detection, and literal-@ URI builder', ()
     for (const b of settled.balances) {
       expect(b.netPaise).toBe(0)
     }
+  })
+
+  it('splits formatted INR parts and computes proportional settlement progress without float drift', () => {
+    expect(formatPaiseParts(241000)).toEqual({
+      fullText: '₹2,410.00',
+      wholeWithSign: '₹2,410',
+      fractionPart: '.00',
+    })
+    expect(formatPaiseParts(49850, { showSign: true })).toEqual({
+      fullText: '+₹498.50',
+      wholeWithSign: '+₹498',
+      fractionPart: '.50',
+    })
+    expect(formatPaiseParts(-87400, { showSign: true })).toEqual({
+      fullText: '-₹874.00',
+      wholeWithSign: '-₹874',
+      fractionPart: '.00',
+    })
+
+    const initial = computeSettlementProgress(
+      [
+        { fromParticipantId: 'diya', toParticipantId: 'charan', amountPaise: 49800 },
+        { fromParticipantId: 'diya', toParticipantId: 'bhavya', amountPaise: 28800 },
+        { fromParticipantId: 'diya', toParticipantId: 'aarav', amountPaise: 8800 },
+      ],
+      [],
+      'diya',
+    )
+    expect(initial.settledPaise).toBe(0)
+    expect(initial.remainingPaise).toBe(87400)
+    expect(initial.yourRemainingPaise).toBe(87400)
+    expect(initial.totalPoolPaise).toBe(87400)
+    expect(initial.settledPercent).toBe(0)
+    expect(initial.yourOwedPercent).toBe(100)
+
+    const partial = computeSettlementProgress(
+      [
+        { fromParticipantId: 'diya', toParticipantId: 'charan', amountPaise: 19800 },
+        { fromParticipantId: 'diya', toParticipantId: 'bhavya', amountPaise: 28800 },
+        { fromParticipantId: 'diya', toParticipantId: 'aarav', amountPaise: 8800 },
+      ],
+      [{ amountPaise: 30000 }],
+      'charan',
+    )
+    expect(partial.settledPaise).toBe(30000)
+    expect(partial.remainingPaise).toBe(57400)
+    expect(partial.yourRemainingPaise).toBe(0)
+    expect(partial.totalPoolPaise).toBe(87400)
+    expect(partial.settledPercent + partial.otherUnsettledPercent).toBeCloseTo(100, 6)
   })
 })

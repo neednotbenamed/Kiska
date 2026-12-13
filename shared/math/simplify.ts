@@ -132,3 +132,84 @@ export function simplifyDebts(
 
   return transfers
 }
+
+export interface SettlementProgressSummary {
+  settledPaise: number
+  remainingPaise: number
+  yourRemainingPaise: number
+  otherRemainingPaise: number
+  totalPoolPaise: number
+  settledPercent: number
+  yourOwedPercent: number
+  otherUnsettledPercent: number
+}
+
+/**
+ * Computes proportional settlement completion across recorded repayments and
+ * remaining simplified transfers, preserving integer-paisa accuracy.
+ */
+export function computeSettlementProgress(
+  transfers: ReadonlyArray<SimplifiedTransfer>,
+  settlements: ReadonlyArray<{ amountPaise: number }>,
+  currentParticipantId?: string,
+): SettlementProgressSummary {
+  let settledPaise = 0
+  for (const s of settlements) {
+    assertSafeInteger(s.amountPaise, 'settlement.amountPaise')
+    if (s.amountPaise > 0) {
+      settledPaise += s.amountPaise
+    }
+  }
+
+  let remainingPaise = 0
+  let yourRemainingPaise = 0
+  for (const t of transfers) {
+    assertSafeInteger(t.amountPaise, 'transfer.amountPaise')
+    if (t.amountPaise > 0) {
+      remainingPaise += t.amountPaise
+      if (
+        currentParticipantId &&
+        t.fromParticipantId === currentParticipantId
+      ) {
+        yourRemainingPaise += t.amountPaise
+      }
+    }
+  }
+
+  const otherRemainingPaise = Math.max(0, remainingPaise - yourRemainingPaise)
+  const totalPoolPaise = settledPaise + remainingPaise
+
+  if (totalPoolPaise === 0) {
+    return {
+      settledPaise: 0,
+      remainingPaise: 0,
+      yourRemainingPaise: 0,
+      otherRemainingPaise: 0,
+      totalPoolPaise: 0,
+      settledPercent: 0,
+      yourOwedPercent: 0,
+      otherUnsettledPercent: 0,
+    }
+  }
+
+  const settledPercent = Math.min(100, (settledPaise / totalPoolPaise) * 100)
+  const yourOwedPercent = Math.min(
+    Math.max(0, 100 - settledPercent),
+    (yourRemainingPaise / totalPoolPaise) * 100,
+  )
+  const otherUnsettledPercent = Math.max(
+    0,
+    100 - settledPercent - yourOwedPercent,
+  )
+
+  return {
+    settledPaise,
+    remainingPaise,
+    yourRemainingPaise,
+    otherRemainingPaise,
+    totalPoolPaise,
+    settledPercent,
+    yourOwedPercent,
+    otherUnsettledPercent,
+  }
+}

@@ -49,11 +49,14 @@ export function UpiIdInput({
   }
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id} className="text-xs font-semibold text-[#141413] sm:text-sm">
+    <div className="flex flex-col gap-2">
+      <Label
+        htmlFor={id}
+        className="text-xs font-medium text-[#141413] sm:text-sm"
+      >
         {label}{' '}
         {optional && (
-          <span className="font-normal text-[#141413]/60">(optional)</span>
+          <span className="font-normal text-ink-muted">(optional)</span>
         )}
       </Label>
 
@@ -71,9 +74,9 @@ export function UpiIdInput({
       {parsed.status === 'needs_handle' && (
         <div
           data-testid="upi-extension-dropdown-wrap"
-          className="flex flex-col gap-1.5 rounded-[8px] border border-[#E6E4DD] bg-[#FAF9F6] p-2.5"
+          className="flex flex-col gap-2 rounded-[8px] border border-[#E6E4DD] bg-[#FAF9F6] p-3"
         >
-          <span className="text-[11px] font-semibold text-[#141413]/75">
+          <span className="text-xs font-medium text-ink-secondary">
             Pick bank or app extension for{' '}
             <span className="font-mono text-[#141413]">{parsed.prefix}</span>
           </span>
@@ -86,7 +89,7 @@ export function UpiIdInput({
               if (!handle) return
               onChange(`${parsed.prefix}@${handle}`)
             }}
-            className="min-h-[44px] w-full rounded-[8px] border border-[#E6E4DD] bg-[#FFFFFF] px-2.5 text-xs font-semibold text-[#141413] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] md:min-h-[38px]"
+            className="min-h-[44px] w-full rounded-[8px] border border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-medium text-[#141413] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] md:min-h-[36px]"
           >
             <option value="">Select @bank / app extension…</option>
             <optgroup label="UPI Apps">
@@ -111,25 +114,25 @@ export function UpiIdInput({
         <p
           role="alert"
           data-testid="upi-input-error"
-          className="text-xs font-semibold text-[#C2412D]"
+          className="text-xs font-medium text-[#C2412D]"
         >
           {submitError}
         </p>
       ) : parsed.status === 'valid' ? (
         <p
           data-testid="upi-input-provider-tag"
-          className="text-xs font-semibold text-[#0F6E4A]"
+          className="text-xs font-medium text-[#0F6E4A]"
         >
           {parsed.provider
             ? `${parsed.provider.label} · QR ready (${parsed.upiId})`
             : `Valid UPI ID · QR ready (${parsed.upiId})`}
         </p>
       ) : parsed.status === 'invalid' ? (
-        <p className="text-xs font-semibold text-[#C2412D]">{parsed.reason}</p>
+        <p className="text-xs font-medium text-[#C2412D]">{parsed.reason}</p>
       ) : (
-        <p className="text-xs text-[#141413]/60">
+        <p className="text-xs text-ink-muted">
           Enter a full <span className="font-mono">name@bank</span> UPI ID or paste a{' '}
-          <span className="font-mono">upi://</span> link.
+          <span className="font-mono">upi://</span> link
         </p>
       )}
     </div>

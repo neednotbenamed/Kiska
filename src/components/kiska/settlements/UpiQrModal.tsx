@@ -30,6 +30,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { RollingLabelButton } from '@/components/kiska/motion/RollingLabelButton'
+import { SlidingSegmentedControl } from '@/components/kiska/motion/SlidingSegmentedControl'
 import { useIsMobileViewport } from '@/hooks/useIsMobileViewport'
 import { buildRoomShareUrl, copyTextToClipboard } from '@/lib/clipboard'
 import type { WorkspaceParticipant, WorkspaceTransfer } from '@/lib/types'
@@ -76,14 +78,14 @@ function downloadLabeledQrPng(params: {
 
   ctx.textAlign = 'center'
   ctx.fillStyle = '#6B6A66'
-  ctx.font = '600 13px "IBM Plex Sans", system-ui, sans-serif'
-  ctx.fillText('KISKA · UPI SETTLEMENT', width / 2, 74)
+  ctx.font = '500 13px "IBM Plex Sans", system-ui, sans-serif'
+  ctx.fillText('Kiska · UPI settlement', width / 2, 74)
 
   ctx.fillStyle = '#141413'
-  ctx.font = '700 28px "IBM Plex Serif", Georgia, serif'
+  ctx.font = '600 28px "IBM Plex Serif", Georgia, serif'
   ctx.fillText(`Pay ${params.recipientName}`, width / 2, 114)
 
-  ctx.font = '700 30px "IBM Plex Serif", Georgia, serif'
+  ctx.font = '600 30px "IBM Plex Serif", Georgia, serif'
   ctx.fillText(params.amountLabel, width / 2, 156)
 
   const qrDrawSize = 320
@@ -92,7 +94,7 @@ function downloadLabeledQrPng(params: {
   ctx.drawImage(params.sourceCanvas, qrX, qrY, qrDrawSize, qrDrawSize)
 
   ctx.fillStyle = '#141413'
-  ctx.font = '600 18px ui-monospace, SFMono-Regular, Menlo, monospace'
+  ctx.font = '500 18px ui-monospace, SFMono-Regular, Menlo, monospace'
   ctx.fillText(params.upiId, width / 2, 548)
 
   ctx.fillStyle = '#6B6A66'
@@ -141,10 +143,10 @@ export function UpiQrModal(props: UpiQrModalProps) {
             />
           </div>
           <SheetHeader className="shrink-0 border-b border-[#E6E4DD] px-5 py-3 pr-12 text-left sm:px-6 sm:py-4">
-            <SheetTitle className="font-serif text-xl font-bold text-[#141413]">
+            <SheetTitle className="font-serif text-xl font-semibold text-[#141413]">
               {headerTitle}
             </SheetTitle>
-            <SheetDescription className="text-xs font-semibold text-[#141413]/60">
+            <SheetDescription className="text-xs font-medium text-ink-muted">
               {headerDescription}
             </SheetDescription>
           </SheetHeader>
@@ -160,10 +162,10 @@ export function UpiQrModal(props: UpiQrModalProps) {
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-6 text-[#141413] shadow-none ring-0 sm:max-w-[460px]">
         <DialogHeader className="border-b border-[#E6E4DD] pb-4 pr-10 text-left">
-          <DialogTitle className="font-serif text-xl font-bold text-[#141413]">
+          <DialogTitle className="font-serif text-xl font-semibold text-[#141413]">
             {headerTitle}
           </DialogTitle>
-          <DialogDescription className="text-xs font-semibold text-[#141413]/60">
+          <DialogDescription className="text-xs font-medium text-ink-muted">
             {headerDescription}
           </DialogDescription>
         </DialogHeader>
@@ -202,6 +204,7 @@ function UpiQrModalBody({
     } else {
       toast.error('Clipboard copy unavailable')
     }
+    return ok
   }
 
   const handleOpenManageFriends = () => {
@@ -211,12 +214,12 @@ function UpiQrModalBody({
 
   return (
     <div className="flex flex-col gap-3 sm:gap-4">
-      <div className="flex items-baseline justify-between rounded-[12px] border border-[#E6E4DD] bg-[#FAF9F6] px-4 py-2.5">
-        <span className="label-kicker">Settlement Amount</span>
+      <div className="flex items-baseline justify-between rounded-[12px] border border-[#E6E4DD] bg-[#FAF9F6] px-4 py-3">
+        <span className="label-kicker">Settlement amount</span>
         <span
           data-testid="upi-modal-amount"
           className={cn(
-            'font-serif text-xl font-bold tabular-nums sm:text-2xl',
+            'font-serif text-xl font-semibold tabular-nums sm:text-2xl',
             intent === 'receive' ? 'text-[#0F6E4A]' : 'text-[#141413]',
           )}
         >
@@ -285,7 +288,7 @@ function QrPaymentSection({
   onChangeMode: (mode: QrMode) => void
   qrCanvasRef: React.RefObject<HTMLCanvasElement | null>
   isMobile: boolean
-  onCopy: (value: string, label: string) => Promise<void>
+  onCopy: (value: string, label: string) => Promise<boolean>
 }) {
   const [showRawUri, setShowRawUri] = useState(false)
 
@@ -325,44 +328,24 @@ function QrPaymentSection({
 
   return (
     <div className="flex flex-col gap-3">
-      <div
-        role="group"
-        aria-label="UPI QR mode"
-        className="grid grid-cols-2 rounded-[8px] border border-[#E6E4DD] bg-[#F3F1EA] p-1"
-      >
-        <button
-          type="button"
-          aria-pressed={qrMode === 'universal'}
-          onClick={() => onChangeMode('universal')}
-          className={cn(
-            'min-h-[44px] whitespace-nowrap rounded-[6px] px-2 text-xs font-semibold transition-colors md:min-h-[36px]',
-            qrMode === 'universal'
-              ? 'border border-[#E6E4DD] bg-[#FFFFFF] text-[#141413]'
-              : 'text-[#141413]/70 hover:text-[#141413]',
-          )}
-        >
-          Universal QR
-        </button>
-        <button
-          type="button"
-          aria-pressed={qrMode === 'fixed'}
-          onClick={() => onChangeMode('fixed')}
-          className={cn(
-            'min-h-[44px] whitespace-nowrap rounded-[6px] px-2 text-xs font-semibold transition-colors md:min-h-[36px]',
-            qrMode === 'fixed'
-              ? 'border border-[#E6E4DD] bg-[#FFFFFF] text-[#141413]'
-              : 'text-[#141413]/70 hover:text-[#141413]',
-          )}
-        >
-          Pre-filled Amount QR
-        </button>
-      </div>
+      <SlidingSegmentedControl
+        ariaLabel="UPI QR mode"
+        roleMode="group"
+        indicatorTone="white"
+        fullWidth
+        value={qrMode}
+        onChange={onChangeMode}
+        options={[
+          { value: 'universal', label: 'Universal QR' },
+          { value: 'fixed', label: 'Pre-filled Amount QR' },
+        ]}
+      />
 
       <div
         data-testid="upi-qr-container"
         data-qr-mode={qrMode}
         data-qr-value={activeUri}
-        className="mx-auto flex flex-col items-center rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-3.5 sm:p-4"
+        className="mx-auto flex flex-col items-center rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-4"
       >
         <QRCodeSVG
           value={activeUri}
@@ -388,16 +371,14 @@ function QrPaymentSection({
 
       {/* Payee Details Card */}
       <div className="divide-y divide-[#E6E4DD] rounded-[12px] border border-[#E6E4DD] bg-[#FAF9F6]">
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-2 px-4 py-3">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-[#141413]/60">
-                UPI ID
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-ink-muted">UPI ID</span>
               {provider && (
                 <span
                   data-testid="upi-provider-badge"
-                  className="rounded-[6px] border border-[#E6E4DD] bg-[#FFFFFF] px-1.5 py-0.5 text-[10px] font-semibold text-[#141413]/80"
+                  className="rounded-[6px] border border-[#E6E4DD] bg-[#FFFFFF] px-2 py-0.5 text-xs font-medium text-ink-secondary"
                 >
                   {provider.label}
                 </span>
@@ -405,41 +386,38 @@ function QrPaymentSection({
             </div>
             <span
               data-testid="upi-modal-vpa"
-              className="mt-0.5 block truncate font-mono text-xs font-semibold text-[#141413]"
+              className="mt-1 block truncate font-mono text-xs font-semibold text-[#141413]"
             >
               {links.payeeAddress}
             </span>
           </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onCopy(links.payeeAddress, 'UPI ID')}
-            className="min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413] md:min-h-[34px]"
-          >
-            <Copy className="mr-1.5 size-3.5" />
-            Copy UPI ID
-          </Button>
+          <RollingLabelButton
+            idleLabel="Copy UPI ID"
+            copiedLabel="Copied"
+            idleIcon={<Copy className="size-4 text-ink-muted" strokeWidth={1.5} />}
+            onAction={() => onCopy(links.payeeAddress, 'UPI ID')}
+            className="shrink-0 border border-[#E6E4DD] bg-[#FFFFFF] text-[#141413] hover:bg-[#F3F1EA]"
+          />
         </div>
 
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-2 px-4 py-3">
           <div>
-            <span className="block text-[11px] font-semibold text-[#141413]/60">
+            <span className="block text-xs font-medium text-ink-muted">
               Amount
             </span>
             <span className="block text-sm font-semibold text-[#141413] tabular-nums">
               {amountLabel}
             </span>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onCopy(links.amountFormatted, amountLabel)}
-            className="min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413] md:min-h-[34px]"
-          >
-            <Copy className="mr-1.5 size-3.5" />
-            Copy Amount
-          </Button>
+
+          <RollingLabelButton
+            idleLabel="Copy Amount"
+            copiedLabel="Copied"
+            idleIcon={<Copy className="size-4 text-ink-muted" strokeWidth={1.5} />}
+            onAction={() => onCopy(links.amountFormatted, amountLabel)}
+            className="shrink-0 border border-[#E6E4DD] bg-[#FFFFFF] text-[#141413] hover:bg-[#F3F1EA]"
+          />
         </div>
       </div>
 
@@ -450,60 +428,59 @@ function QrPaymentSection({
             type="button"
             variant="outline"
             onClick={handleDownloadQr}
-            className="min-h-[44px] rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413] hover:bg-[#F3F1EA]"
+            className="min-h-[44px] rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-medium text-[#141413] hover:bg-[#F3F1EA]"
           >
-            <Download className="mr-1.5 size-3.5" />
+            <Download className="mr-2 size-4" strokeWidth={1.5} />
             Download QR
           </Button>
-          <Button
-            type="button"
-            onClick={() => onCopy(receiveRequestText, 'payment request')}
-            className="min-h-[44px] rounded-[8px] bg-[#141413] px-3 text-xs font-semibold text-[#FFFFFF] hover:bg-[#141413]/90"
-          >
-            <MessageSquareShare className="mr-1.5 size-3.5" />
-            Copy Request
-          </Button>
+          <RollingLabelButton
+            idleLabel="Copy Request"
+            copiedLabel="Copied"
+            idleIcon={<MessageSquareShare className="size-4" strokeWidth={1.5} />}
+            onAction={() => onCopy(receiveRequestText, 'payment request')}
+            className="min-h-[44px] bg-[#141413] text-[#FFFFFF] hover:bg-[#141413]/90 md:min-h-[44px]"
+          />
         </div>
       ) : (
         <Button
           type="button"
           onClick={handleDownloadQr}
-          className="min-h-[44px] w-full rounded-[8px] bg-[#141413] px-3 text-xs font-semibold text-[#FFFFFF] hover:bg-[#141413]/90"
+          className="min-h-[44px] w-full rounded-[8px] bg-[#141413] px-3 text-xs font-medium text-[#FFFFFF] hover:bg-[#141413]/90"
         >
-          <Download className="mr-1.5 size-3.5" />
+          <Download className="mr-2 size-4" strokeWidth={1.5} />
           Download QR
         </Button>
       )}
 
       {/* Subtle Raw UPI String Disclosure */}
-      <div className="flex flex-col items-center gap-1.5">
+      <div className="flex flex-col items-center gap-2">
         <button
           type="button"
           data-testid="toggle-raw-upi-uri"
           aria-expanded={showRawUri}
           onClick={() => setShowRawUri((prev) => !prev)}
-          className="inline-flex min-h-[44px] items-center gap-1 rounded-[8px] px-3 text-xs font-semibold text-[#141413]/60 transition-colors hover:bg-[#F3F1EA] hover:text-[#141413] md:min-h-[30px]"
+          className="inline-flex min-h-[44px] items-center gap-1 rounded-[8px] px-3 text-xs font-medium text-ink-muted transition-colors hover:bg-[#F3F1EA] hover:text-[#141413] md:min-h-[36px]"
         >
           <span>{showRawUri ? 'Hide raw UPI string' : 'Show raw UPI string'}</span>
           {showRawUri ? (
-            <ChevronUp className="size-3.5" />
+            <ChevronUp className="size-4" strokeWidth={1.5} />
           ) : (
-            <ChevronDown className="size-3.5" />
+            <ChevronDown className="size-4" strokeWidth={1.5} />
           )}
         </button>
 
         {showRawUri && (
           <code
             data-testid="upi-raw-uri"
-            className="w-full break-all rounded-[8px] border border-[#E6E4DD] bg-[#FAF9F6] px-3 py-2 font-mono text-[11px] text-[#141413]"
+            className="w-full break-all rounded-[8px] border border-[#E6E4DD] bg-[#FAF9F6] px-3 py-2 font-mono text-xs text-[#141413]"
           >
             {activeUri}
           </code>
         )}
       </div>
 
-      <p className="text-center text-xs text-[#141413]/60">
-        Scan with any UPI app camera, or copy the UPI ID &amp; amount to pay directly on this phone.
+      <p className="text-center text-xs text-ink-muted">
+        Scan with any UPI app camera, or copy the UPI ID &amp; amount to pay directly on this phone
       </p>
     </div>
   )
@@ -523,7 +500,7 @@ function MissingUpiSection({
   tripName: string
   tripCode: string
   amountLabel: string
-  onCopy: (value: string, label: string) => Promise<void>
+  onCopy: (value: string, label: string) => Promise<boolean>
   onOpenManageFriends: () => void
 }) {
   const shareUrl = buildRoomShareUrl(tripCode)
@@ -540,10 +517,10 @@ function MissingUpiSection({
             ? 'Add your UPI ID to show a receive QR'
             : `No UPI ID saved for ${recipientName}`}
         </h3>
-        <p className="mt-1 text-xs text-[#141413]/65">
+        <p className="mt-1 text-xs text-ink-secondary">
           {intent === 'receive'
-            ? 'Save your UPI ID in Manage Friends so group members can scan and pay you directly.'
-            : `Ask ${recipientName} for their UPI ID or nudge them to add it to this room.`}
+            ? 'Save your UPI ID in Manage Friends so group members can scan and pay you directly'
+            : `Ask ${recipientName} for their UPI ID or nudge them to add it to this room`}
         </p>
       </div>
 
@@ -551,20 +528,19 @@ function MissingUpiSection({
         <Button
           type="button"
           onClick={onOpenManageFriends}
-          className="min-h-[44px] w-full rounded-[8px] bg-[#141413] text-xs font-semibold text-[#FFFFFF] hover:bg-[#141413]/90"
+          className="min-h-[44px] w-full rounded-[8px] bg-[#141413] text-xs font-medium text-[#FFFFFF] hover:bg-[#141413]/90"
         >
-          <UserCog className="mr-1.5 size-3.5" />
+          <UserCog className="mr-2 size-4" strokeWidth={1.5} />
           Add My UPI ID
         </Button>
       ) : (
-        <Button
-          type="button"
-          onClick={() => onCopy(whatsappRequest, 'payment request')}
-          className="min-h-[44px] w-full rounded-[8px] bg-[#141413] text-xs font-semibold text-[#FFFFFF] hover:bg-[#141413]/90"
-        >
-          <MessageSquareShare className="mr-1.5 size-3.5" />
-          Copy Payment Request
-        </Button>
+        <RollingLabelButton
+          idleLabel="Copy Payment Request"
+          copiedLabel="Copied"
+          idleIcon={<MessageSquareShare className="size-4" strokeWidth={1.5} />}
+          onAction={() => onCopy(whatsappRequest, 'payment request')}
+          className="min-h-[44px] w-full bg-[#141413] text-[#FFFFFF] hover:bg-[#141413]/90 md:min-h-[44px]"
+        />
       )}
     </div>
   )

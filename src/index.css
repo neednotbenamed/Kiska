@@ -23,8 +23,13 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-ring: var(--ring);
+
+  --color-ink-primary: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
 
   --color-stone: var(--stone);
   --color-credit: var(--credit);
@@ -66,8 +71,13 @@
   --accent-foreground: #0f6e4a;
   --destructive: #c2412d;
   --border: #e6e4dd;
+  --border-strong: #c9c6bc;
   --input: #e6e4dd;
   --ring: #141413;
+
+  --ink-primary: #141413;
+  --ink-secondary: rgba(20, 20, 19, 0.75);
+  --ink-muted: rgba(20, 20, 19, 0.60);
 
   --stone: #f3f1ea;
   --credit: #0f6e4a;
@@ -120,9 +130,9 @@
 }
 
 .label-kicker {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--ink-muted);
 }

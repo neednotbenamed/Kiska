@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useMutation } from 'convex/react'
 import { Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -16,6 +16,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ResponsiveSheet } from '@/components/kiska/ResponsiveSheet'
+import { SlidingSegmentedControl } from '@/components/kiska/motion/SlidingSegmentedControl'
+import { useExpandReveal } from '@/hooks/useGsapLedgerMotion'
 import {
   extractErrorMessage,
   paiseToInputString,
@@ -44,6 +46,7 @@ interface DraftDishRow {
   gstPreset: GstPreset
   customGstInput: string
   assignedIds: Id<'participants'>[]
+  animateOnMount?: boolean
 }
 
 function makeDishId(): string {
@@ -414,7 +417,7 @@ function ExpenseFormInner({
   const footerContent = (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="text-xs text-[#141413]/70 tabular-nums">
+        <div className="text-xs text-ink-secondary tabular-nums">
           {splitMode === 'itemized' && itemizedPreview ? (
             <span>
               Subtotal {formatPaiseToINR(itemizedPreview.subtotalPaise)} + GST{' '}
@@ -427,17 +430,17 @@ function ExpenseFormInner({
             <span>Live receipt total</span>
           )}
         </div>
-        <span className="font-serif text-xl font-bold text-[#141413] tabular-nums">
+        <span className="font-serif text-xl font-semibold text-[#141413] tabular-nums">
           {formatPaiseToINR(grandTotalPaise)}
         </span>
       </div>
 
       {previewChips.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-2">
           {previewChips.map((chip) => (
             <span
               key={chip.id}
-              className="rounded-full border border-[#E6E4DD] bg-[#FFFFFF] px-2.5 py-0.5 text-[11px] font-semibold text-[#141413] tabular-nums"
+              className="rounded-[6px] border border-[#E6E4DD] bg-[#FFFFFF] px-2 py-1 text-xs font-medium text-[#141413] tabular-nums"
             >
               {nameMap.get(chip.id as Id<'participants'>) ?? 'Member'}:{' '}
               {formatPaiseToINR(chip.amountPaise)}
@@ -447,7 +450,7 @@ function ExpenseFormInner({
       )}
 
       {error && (
-        <p role="alert" className="text-xs font-semibold text-[#C2412D]">
+        <p role="alert" className="text-xs font-medium text-[#C2412D]">
           {error}
         </p>
       )}
@@ -456,7 +459,7 @@ function ExpenseFormInner({
         type="submit"
         form="kiska-expense-form"
         disabled={saving}
-        className="min-h-[44px] w-full rounded-[8px] bg-[#141413] text-sm font-semibold text-[#FFFFFF] hover:bg-[#141413]/90"
+        className="min-h-[44px] w-full rounded-[8px] bg-[#141413] text-sm font-medium text-[#FFFFFF] hover:bg-[#141413]/90"
       >
         {saving
           ? 'Saving Expense...'
@@ -472,7 +475,7 @@ function ExpenseFormInner({
       open={open}
       onOpenChange={onOpenChange}
       title={editingExpense ? 'Edit Expense' : 'Add Expense'}
-      description="All splits and GST totals are verified server-side in integer paise."
+      description="All splits and GST totals are verified server-side in integer paise"
       footer={footerContent}
       desktopMaxWidthClass="md:max-w-[580px]"
     >
@@ -483,8 +486,8 @@ function ExpenseFormInner({
       >
         {/* Title & Date */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-          <div className="flex flex-col gap-1.5 sm:col-span-8">
-            <Label htmlFor="exp-title" className="text-xs font-semibold">
+          <div className="flex flex-col gap-2 sm:col-span-8">
+            <Label htmlFor="exp-title" className="text-xs font-medium">
               Expense Title
             </Label>
             <Input
@@ -497,8 +500,8 @@ function ExpenseFormInner({
             />
           </div>
 
-          <div className="flex flex-col gap-1.5 sm:col-span-4">
-            <Label htmlFor="exp-date" className="text-xs font-semibold">
+          <div className="flex flex-col gap-2 sm:col-span-4">
+            <Label htmlFor="exp-date" className="text-xs font-medium">
               Date
             </Label>
             <Input
@@ -512,9 +515,9 @@ function ExpenseFormInner({
         </div>
 
         {/* Paid By */}
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-semibold text-[#141413]">Paid By</span>
-          <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-col gap-2">
+          <span className="text-xs font-medium text-[#141413]">Paid By</span>
+          <div className="flex flex-wrap gap-2">
             {participants.map((p) => {
               const selected = paidById === p._id
               return (
@@ -523,10 +526,10 @@ function ExpenseFormInner({
                   type="button"
                   onClick={() => setPaidById(p._id)}
                   className={cn(
-                    'min-h-[44px] rounded-[8px] border px-3 text-xs font-semibold transition-colors md:min-h-[36px]',
+                    'min-h-[44px] rounded-[8px] border px-3 text-xs font-medium transition-colors md:min-h-[36px]',
                     selected
                       ? 'border-[#141413] bg-[#141413] text-[#FFFFFF]'
-                      : 'border-[#E6E4DD] bg-[#F3F1EA] text-[#141413] hover:border-[#141413]/40',
+                      : 'border-[#E6E4DD] bg-[#F3F1EA] text-[#141413] hover:border-[#C9C6BC]',
                   )}
                 >
                   {p.name}
@@ -536,53 +539,34 @@ function ExpenseFormInner({
           </div>
         </div>
 
-        {/* 3-Way Segmented Mode Switcher */}
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-semibold text-[#141413]">
+        {/* 3-Way Sliding Segmented Mode Switcher */}
+        <div className="flex flex-col gap-2">
+          <span className="text-xs font-medium text-[#141413]">
             Split Method
           </span>
-          <div
-            role="tablist"
-            aria-label="Expense split mode"
-            className="grid grid-cols-3 rounded-[8px] border border-[#E6E4DD] bg-[#F3F1EA] p-1"
-          >
-            {(
-              [
-                { value: 'equal', label: 'Equal' },
-                { value: 'subset', label: 'Subset' },
-                { value: 'itemized', label: 'Itemized Bill' },
-              ] as const
-            ).map((opt) => {
-              const active = splitMode === opt.value
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setSplitMode(opt.value)
-                    setError(null)
-                  }}
-                  className={cn(
-                    'min-h-[44px] rounded-[6px] border px-2 text-xs font-semibold md:min-h-[36px]',
-                    active
-                      ? 'border-[#E6E4DD] bg-[#FFFFFF] text-[#141413]'
-                      : 'border-transparent bg-transparent text-[#141413]/65 hover:text-[#141413]',
-                  )}
-                >
-                  {opt.label}
-                </button>
-              )
-            })}
-          </div>
+          <SlidingSegmentedControl
+            ariaLabel="Expense split mode"
+            roleMode="tablist"
+            indicatorTone="white"
+            fullWidth
+            value={splitMode}
+            onChange={(nextMode) => {
+              setSplitMode(nextMode)
+              setError(null)
+            }}
+            options={[
+              { value: 'equal', label: 'Equal' },
+              { value: 'subset', label: 'Subset' },
+              { value: 'itemized', label: 'Itemized Bill' },
+            ]}
+          />
         </div>
 
         {/* Equal / Subset Fields */}
         {(splitMode === 'equal' || splitMode === 'subset') && (
           <div className="flex flex-col gap-4 rounded-[12px] border border-[#E6E4DD] bg-[#FAF9F6] p-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="exp-amount" className="text-xs font-semibold">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="exp-amount" className="text-xs font-medium">
                 Amount (INR ₹)
               </Label>
               <Input
@@ -591,43 +575,42 @@ function ExpenseFormInner({
                 value={amountInput}
                 onChange={(e) => setAmountInput(e.target.value)}
                 placeholder="400.00"
-                className="h-12 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] font-serif text-xl font-bold tabular-nums"
+                className="h-12 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] font-serif text-xl font-semibold tabular-nums"
               />
             </div>
 
             {splitMode === 'equal' ? (
-              <p className="text-xs text-[#141413]/70">
+              <p className="text-xs text-ink-secondary">
                 Split equally across{' '}
                 <strong className="font-semibold text-[#141413]">
                   {equalTargetIds.length}{' '}
                   {equalTargetIds.length === 1 ? 'friend' : 'friends'}
                 </strong>
-                .
               </p>
             ) : (
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[#141413]">
+                  <span className="text-xs font-medium text-[#141413]">
                     Split Between ({subsetIds.length})
                   </span>
                   <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={() => setSubsetIds(allParticipantIds)}
-                      className="inline-flex min-h-[44px] items-center px-2 text-xs font-semibold text-[#141413]/70 underline-offset-2 hover:underline md:min-h-0"
+                      className="inline-flex min-h-[44px] items-center px-2 text-xs font-medium text-ink-secondary underline-offset-2 hover:underline md:min-h-[36px]"
                     >
                       Select All
                     </button>
                     <button
                       type="button"
                       onClick={() => setSubsetIds([])}
-                      className="inline-flex min-h-[44px] items-center px-2 text-xs font-semibold text-[#141413]/70 underline-offset-2 hover:underline md:min-h-0"
+                      className="inline-flex min-h-[44px] items-center px-2 text-xs font-medium text-ink-secondary underline-offset-2 hover:underline md:min-h-[36px]"
                     >
                       Clear
                     </button>
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   {participants.map((p) => {
                     const selected = subsetIds.includes(p._id)
                     return (
@@ -642,7 +625,7 @@ function ExpenseFormInner({
                           )
                         }
                         className={cn(
-                          'min-h-[44px] rounded-[8px] border px-3 text-xs font-semibold transition-colors md:min-h-[36px]',
+                          'min-h-[44px] rounded-[8px] border px-3 text-xs font-medium transition-colors md:min-h-[36px]',
                           selected
                             ? 'border-[#141413] bg-[#141413] text-[#FFFFFF]'
                             : 'border-[#E6E4DD] bg-[#FFFFFF] text-[#141413]',
@@ -662,184 +645,34 @@ function ExpenseFormInner({
         {splitMode === 'itemized' && (
           <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between">
-              <span className="label-kicker">Line Items</span>
-              <span className="text-[11px] font-semibold text-[#141413]/60">
+              <span className="label-kicker">Line items</span>
+              <span className="text-xs font-medium text-ink-muted">
                 CGST + SGST combined per dish
               </span>
             </div>
 
-            <div className="divide-y divide-[#E6E4DD] rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]">
-              {dishes.map((dish, idx) => {
-                const basePaise = tryParsePositiveRupees(dish.baseInput)
-                const gstBps = resolveDishGstBps(dish)
-                const taxPaise =
-                  basePaise && gstBps !== null
-                    ? calculateItemTaxPaise(basePaise, gstBps)
-                    : null
-
-                return (
-                  <div
-                    key={dish.localId}
-                    data-testid={`dish-row-${String(idx)}`}
-                    className="flex flex-col gap-3 p-4"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#141413]/60">
-                        Dish #{String(idx + 1)}
-                      </span>
-                      {dishes.length > 1 && (
-                        <button
-                          type="button"
-                          aria-label={`Remove dish ${String(idx + 1)}`}
-                          onClick={() =>
-                            setDishes((prev) =>
-                              prev.filter((d) => d.localId !== dish.localId),
-                            )
-                          }
-                          className="inline-flex min-h-[44px] items-center gap-1 rounded-[8px] px-2.5 text-xs font-semibold text-[#C2412D] hover:bg-[#FDF1EE] md:min-h-[36px]"
-                        >
-                          <Trash2 className="size-3.5" />
-                          Remove
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                      <div className="sm:col-span-7">
-                        <Input
-                          value={dish.name}
-                          onChange={(e) =>
-                            updateDish(dish.localId, { name: e.target.value })
-                          }
-                          placeholder="Thukpa"
-                          aria-label={`Dish ${String(idx + 1)} name`}
-                          className="h-11 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF]"
-                        />
-                      </div>
-                      <div className="sm:col-span-5">
-                        <Input
-                          inputMode="decimal"
-                          value={dish.baseInput}
-                          onChange={(e) =>
-                            updateDish(dish.localId, {
-                              baseInput: e.target.value,
-                            })
-                          }
-                          placeholder="Base ₹ (600)"
-                          aria-label={`Dish ${String(idx + 1)} base amount`}
-                          className="h-11 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] font-semibold tabular-nums"
-                        />
-                      </div>
-                    </div>
-
-                    {/* GST Quick-Chips + Apply to all */}
-                    <div className="flex flex-col gap-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {([0, 5, 12, 18, 'custom'] as const).map((preset) => {
-                            const active = dish.gstPreset === preset
-                            return (
-                              <button
-                                key={String(preset)}
-                                type="button"
-                                onClick={() =>
-                                  updateDish(dish.localId, { gstPreset: preset })
-                                }
-                                className={cn(
-                                  'min-h-[44px] min-w-[44px] rounded-[8px] border px-2.5 text-xs font-semibold tabular-nums transition-colors md:min-h-[36px]',
-                                  active
-                                    ? 'border-[#141413] bg-[#141413] text-[#FFFFFF]'
-                                    : 'border-[#E6E4DD] bg-[#F3F1EA] text-[#141413]',
-                                )}
-                              >
-                                {preset === 'custom'
-                                  ? 'Custom'
-                                  : `${String(preset)}%`}
-                              </button>
-                            )
-                          })}
-                        </div>
-
-                        {dishes.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              applyGstToAllDishes(
-                                dish.gstPreset,
-                                dish.customGstInput,
-                              )
-                            }
-                            className="inline-flex min-h-[44px] items-center px-2 text-xs font-semibold text-[#141413]/70 underline-offset-2 hover:text-[#141413] hover:underline md:min-h-0"
-                          >
-                            Apply GST to all
-                          </button>
-                        )}
-                      </div>
-
-                      {dish.gstPreset === 'custom' && (
-                        <Input
-                          inputMode="decimal"
-                          value={dish.customGstInput}
-                          onChange={(e) =>
-                            updateDish(dish.localId, {
-                              customGstInput: e.target.value,
-                            })
-                          }
-                          placeholder="Custom GST % (e.g. 2.5)"
-                          className="h-10 w-44 rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6] text-xs tabular-nums"
-                        />
-                      )}
-
-                      {basePaise && taxPaise !== null && (
-                        <p className="text-xs font-semibold text-[#B45309] tabular-nums">
-                          +{formatPaiseToINR(taxPaise)} GST ={' '}
-                          {formatPaiseToINR(basePaise + taxPaise)}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Assigned Diners */}
-                    <div className="flex flex-col gap-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-[#141413]/70">
-                          Shared by ({dish.assignedIds.length})
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateDish(dish.localId, {
-                              assignedIds: allParticipantIds,
-                            })
-                          }
-                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] px-2 text-xs font-semibold text-[#141413]/70 underline-offset-2 hover:underline md:min-h-0 md:min-w-0"
-                        >
-                          All
-                        </button>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {participants.map((p) => {
-                          const selected = dish.assignedIds.includes(p._id)
-                          return (
-                            <button
-                              key={p._id}
-                              type="button"
-                              onClick={() => toggleDishFriend(dish.localId, p._id)}
-                              className={cn(
-                                'min-h-[44px] rounded-[8px] border px-3 text-xs font-semibold transition-colors md:min-h-[32px]',
-                                selected
-                                  ? 'border-[#141413] bg-[#141413] text-[#FFFFFF]'
-                                  : 'border-[#E6E4DD] bg-[#FAF9F6] text-[#141413]',
-                              )}
-                            >
-                              {p.name}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
+            <div className="divide-y divide-[#E6E4DD] overflow-hidden rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]">
+              {dishes.map((dish, idx) => (
+                <DishDraftRowCard
+                  key={dish.localId}
+                  dish={dish}
+                  index={idx}
+                  totalDishes={dishes.length}
+                  participants={participants}
+                  allParticipantIds={allParticipantIds}
+                  animateOnMount={dish.animateOnMount === true}
+                  onUpdate={(patch) => updateDish(dish.localId, patch)}
+                  onRemove={() =>
+                    setDishes((prev) =>
+                      prev.filter((d) => d.localId !== dish.localId),
+                    )
+                  }
+                  onApplyGstToAll={() =>
+                    applyGstToAllDishes(dish.gstPreset, dish.customGstInput)
+                  }
+                  onToggleFriend={(pid) => toggleDishFriend(dish.localId, pid)}
+                />
+              ))}
             </div>
 
             <Button
@@ -855,41 +688,42 @@ function ExpenseFormInner({
                     gstPreset: 5,
                     customGstInput: '',
                     assignedIds: allParticipantIds,
+                    animateOnMount: true,
                   },
                 ])
               }
-              className="min-h-[44px] w-full rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6] text-xs font-semibold text-[#141413] hover:bg-[#F3F1EA]"
+              className="min-h-[44px] w-full rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6] text-xs font-medium text-[#141413] hover:bg-[#F3F1EA]"
             >
-              <Plus className="mr-1.5 size-4" />
+              <Plus className="mr-2 size-4" strokeWidth={1.5} />
               Add Dish
             </Button>
 
             {/* Optional Proportional Extra Charge / Discount */}
-            <div className="rounded-[12px] border border-[#E6E4DD] bg-[#FAF9F6] p-3.5">
+            <div className="rounded-[12px] border border-[#E6E4DD] bg-[#FAF9F6] p-4">
               <button
                 type="button"
                 onClick={() => setShowAdjustment((prev) => !prev)}
-                className="flex min-h-[44px] w-full items-center justify-between text-left text-xs font-semibold text-[#141413] md:min-h-[36px]"
+                className="flex min-h-[44px] w-full items-center justify-between text-left text-xs font-medium text-[#141413] md:min-h-[36px]"
               >
                 <span>
                   + Add extra charge or discount (proportional)
                 </span>
-                <span className="text-[#141413]/60">
+                <span className="text-ink-muted">
                   {showAdjustment ? 'Hide' : 'Optional'}
                 </span>
               </button>
 
               {showAdjustment && (
                 <div className="mt-3 flex flex-col gap-3 border-t border-[#E6E4DD] pt-3 sm:flex-row">
-                  <div className="grid grid-cols-2 rounded-[8px] border border-[#E6E4DD] bg-[#FFFFFF] p-0.5 sm:w-52">
+                  <div className="grid grid-cols-2 rounded-[8px] border border-[#E6E4DD] bg-[#FFFFFF] p-1 sm:w-52">
                     <button
                       type="button"
                       onClick={() => setAdjustmentType('charge')}
                       className={cn(
-                        'min-h-[44px] rounded-[6px] px-2 text-xs font-semibold md:min-h-[36px]',
+                        'min-h-[44px] rounded-[6px] px-2 text-xs font-medium md:min-h-[36px]',
                         adjustmentType === 'charge'
                           ? 'bg-[#141413] text-[#FFFFFF]'
-                          : 'text-[#141413]/70',
+                          : 'text-ink-secondary',
                       )}
                     >
                       Charge (+₹)
@@ -898,10 +732,10 @@ function ExpenseFormInner({
                       type="button"
                       onClick={() => setAdjustmentType('discount')}
                       className={cn(
-                        'min-h-[44px] rounded-[6px] px-2 text-xs font-semibold md:min-h-[36px]',
+                        'min-h-[44px] rounded-[6px] px-2 text-xs font-medium md:min-h-[36px]',
                         adjustmentType === 'discount'
                           ? 'bg-[#141413] text-[#FFFFFF]'
-                          : 'text-[#141413]/70',
+                          : 'text-ink-secondary',
                       )}
                     >
                       Discount (-₹)
@@ -913,7 +747,7 @@ function ExpenseFormInner({
                     value={adjustmentInput}
                     onChange={(e) => setAdjustmentInput(e.target.value)}
                     placeholder="50.00"
-                    className="h-10 flex-1 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] tabular-nums"
+                    className="h-11 flex-1 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] tabular-nums"
                   />
                 </div>
               )}
@@ -922,5 +756,173 @@ function ExpenseFormInner({
         )}
       </form>
     </ResponsiveSheet>
+  )
+}
+
+function DishDraftRowCard({
+  dish,
+  index,
+  totalDishes,
+  participants,
+  allParticipantIds,
+  animateOnMount,
+  onUpdate,
+  onRemove,
+  onApplyGstToAll,
+  onToggleFriend,
+}: {
+  dish: DraftDishRow
+  index: number
+  totalDishes: number
+  participants: WorkspaceParticipant[]
+  allParticipantIds: Id<'participants'>[]
+  animateOnMount: boolean
+  onUpdate: (patch: Partial<DraftDishRow>) => void
+  onRemove: () => void
+  onApplyGstToAll: () => void
+  onToggleFriend: (pid: Id<'participants'>) => void
+}) {
+  const rowRef = useRef<HTMLDivElement | null>(null)
+  useExpandReveal(rowRef, dish.localId, animateOnMount)
+
+  const basePaise = tryParsePositiveRupees(dish.baseInput)
+  const gstBps = resolveDishGstBps(dish)
+  const taxPaise =
+    basePaise && gstBps !== null
+      ? calculateItemTaxPaise(basePaise, gstBps)
+      : null
+
+  return (
+    <div
+      ref={rowRef}
+      data-testid={`dish-row-${String(index)}`}
+      className="flex flex-col gap-3 p-4"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-ink-muted">
+          Dish #{String(index + 1)}
+        </span>
+        {totalDishes > 1 && (
+          <button
+            type="button"
+            aria-label={`Remove dish ${String(index + 1)}`}
+            onClick={onRemove}
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-[8px] px-3 text-xs font-medium text-[#C2412D] hover:bg-[#FDF1EE] md:min-h-[36px]"
+          >
+            <Trash2 className="size-4" strokeWidth={1.5} />
+            Remove
+          </button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+        <div className="sm:col-span-7">
+          <Input
+            value={dish.name}
+            onChange={(e) => onUpdate({ name: e.target.value })}
+            placeholder="Thukpa"
+            aria-label={`Dish ${String(index + 1)} name`}
+            className="h-11 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF]"
+          />
+        </div>
+        <div className="sm:col-span-5">
+          <Input
+            inputMode="decimal"
+            value={dish.baseInput}
+            onChange={(e) => onUpdate({ baseInput: e.target.value })}
+            placeholder="Base ₹ (600)"
+            aria-label={`Dish ${String(index + 1)} base amount`}
+            className="h-11 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] font-medium tabular-nums"
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {([0, 5, 12, 18, 'custom'] as const).map((preset) => {
+              const active = dish.gstPreset === preset
+              return (
+                <button
+                  key={String(preset)}
+                  type="button"
+                  onClick={() => onUpdate({ gstPreset: preset })}
+                  className={cn(
+                    'min-h-[44px] min-w-[44px] rounded-[8px] border px-3 text-xs font-medium tabular-nums transition-colors md:min-h-[36px]',
+                    active
+                      ? 'border-[#141413] bg-[#141413] text-[#FFFFFF]'
+                      : 'border-[#E6E4DD] bg-[#F3F1EA] text-[#141413]',
+                  )}
+                >
+                  {preset === 'custom' ? 'Custom' : `${String(preset)}%`}
+                </button>
+              )
+            })}
+          </div>
+
+          {totalDishes > 1 && (
+            <button
+              type="button"
+              onClick={onApplyGstToAll}
+              className="inline-flex min-h-[44px] items-center px-2 text-xs font-medium text-ink-secondary underline-offset-2 hover:text-[#141413] hover:underline md:min-h-[36px]"
+            >
+              Apply GST to all
+            </button>
+          )}
+        </div>
+
+        {dish.gstPreset === 'custom' && (
+          <Input
+            inputMode="decimal"
+            value={dish.customGstInput}
+            onChange={(e) => onUpdate({ customGstInput: e.target.value })}
+            placeholder="Custom GST % (e.g. 2.5)"
+            className="h-10 w-44 rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6] text-xs tabular-nums"
+          />
+        )}
+
+        {basePaise && taxPaise !== null && (
+          <p className="text-xs font-medium text-[#B45309] tabular-nums">
+            +{formatPaiseToINR(taxPaise)} GST ={' '}
+            {formatPaiseToINR(basePaise + taxPaise)}
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-medium text-ink-secondary">
+            Shared by ({dish.assignedIds.length})
+          </span>
+          <button
+            type="button"
+            onClick={() => onUpdate({ assignedIds: allParticipantIds })}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] px-2 text-xs font-medium text-ink-secondary underline-offset-2 hover:underline md:min-h-[36px] md:min-w-[36px]"
+          >
+            All
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {participants.map((p) => {
+            const selected = dish.assignedIds.includes(p._id)
+            return (
+              <button
+                key={p._id}
+                type="button"
+                onClick={() => onToggleFriend(p._id)}
+                className={cn(
+                  'min-h-[44px] rounded-[8px] border px-3 text-xs font-medium transition-colors md:min-h-[36px]',
+                  selected
+                    ? 'border-[#141413] bg-[#141413] text-[#FFFFFF]'
+                    : 'border-[#E6E4DD] bg-[#FAF9F6] text-[#141413]',
+                )}
+              >
+                {p.name}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </div>
   )
 }
