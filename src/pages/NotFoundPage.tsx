@@ -14,7 +14,7 @@ export default function NotFoundPage() {
   const navigate = useNavigate()
   const [roomKey, setRoomKey] = useState('')
   const [startingDemo, setStartingDemo] = useState(false)
-  const createDemo = useMutation(api.demo.createArunachalDemoTrip)
+  const openDemo = useMutation(api.demo.openArunachalDemoTrip)
 
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault()
@@ -30,7 +30,7 @@ export default function NotFoundPage() {
   const handleExploreDemo = async () => {
     try {
       setStartingDemo(true)
-      const res = await createDemo({})
+      const res = await openDemo({})
       saveRoomSessionToken(res.code, res.sessionToken)
       recordRecentRoomCode(res.code)
       navigate(`/r/${res.code}`)

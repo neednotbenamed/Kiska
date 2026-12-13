@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useQuery } from 'convex/react'
+import { useMutation, useQuery } from 'convex/react'
 import { ArrowLeft } from 'lucide-react'
 import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
@@ -35,6 +35,7 @@ export default function TripWorkspacePage() {
     api.trips.getTripWorkspace,
     code.length > 0 ? { code, sessionToken } : 'skip',
   )
+  const openDemo = useMutation(api.demo.openArunachalDemoTrip)
 
   const [cachedWorkspace, setCachedWorkspace] = useState<{
     code: string
@@ -54,6 +55,9 @@ export default function TripWorkspacePage() {
       : workspace
 
   const [viewOnly, setViewOnly] = useState(false)
+  const [demoAutoEnterFailed, setDemoAutoEnterFailed] = useState(false)
+  const demoRecoverInFlightRef = useRef(false)
+  const lastRecoveredTokenKeyRef = useRef<string | null>(null)
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('ledger')
   const [breakdownParticipantId, setBreakdownParticipantId] = useState<
     string | null
@@ -65,11 +69,41 @@ export default function TripWorkspacePage() {
   const [friendsDrawerOpen, setFriendsDrawerOpen] = useState(false)
   const [switchModalOpen, setSwitchModalOpen] = useState(false)
 
+  const shouldRecoverDemoSession = Boolean(
+    workspace &&
+      workspace.trip.isDemo &&
+      !workspace.currentParticipant &&
+      !viewOnly,
+  )
+
   useEffect(() => {
     if (effectiveWorkspace?.trip.code) {
       addRecentRoom(effectiveWorkspace.trip.code)
     }
   }, [effectiveWorkspace?.trip.code, addRecentRoom])
+
+  useEffect(() => {
+    if (!shouldRecoverDemoSession || demoRecoverInFlightRef.current) {
+      return
+    }
+    const tokenKey = sessionToken ?? '__none__'
+    if (lastRecoveredTokenKeyRef.current === tokenKey) {
+      return
+    }
+    demoRecoverInFlightRef.current = true
+    lastRecoveredTokenKeyRef.current = tokenKey
+    void openDemo({})
+      .then((res) => {
+        setDemoAutoEnterFailed(false)
+        setSessionToken(res.sessionToken)
+      })
+      .catch(() => {
+        setDemoAutoEnterFailed(true)
+      })
+      .finally(() => {
+        demoRecoverInFlightRef.current = false
+      })
+  }, [shouldRecoverDemoSession, sessionToken, openDemo, setSessionToken])
 
   if (!code) {
     return (
@@ -134,6 +168,22 @@ export default function TripWorkspacePage() {
     effectiveWorkspace
 
   if (!currentParticipant && !viewOnly) {
+    if (trip.isDemo && !demoAutoEnterFailed) {
+      return (
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
+          <Skeleton className="h-14 w-full rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]" />
+          <Skeleton className="h-24 w-2/3 rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]" />
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            {[1, 2, 3, 4].map((i) => (
+              <Skeleton
+                key={i}
+                className="h-44 rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]"
+              />
+            ))}
+          </div>
+        </div>
+      )
+    }
     return (
       <RoomEntryGate
         trip={trip}

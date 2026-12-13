@@ -9,6 +9,7 @@ import {
   Link2,
   Pencil,
   Plus,
+  RotateCcw,
   Users,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -127,10 +128,12 @@ export function WorkspaceHeader({
 }: WorkspaceHeaderProps) {
   const updateTripName = useMutation(api.trips.updateTripName)
   const switchDemo = useMutation(api.auth.switchDemoPerspective)
+  const resetDemo = useMutation(api.demo.resetArunachalDemoTrip)
 
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState(trip.name)
   const [savingTitle, setSavingTitle] = useState(false)
+  const [resettingDemo, setResettingDemo] = useState(false)
   const [pendingSwitch, setPendingSwitch] = useState<{
     fromId: string | undefined
     toId: string
@@ -194,6 +197,20 @@ export function WorkspaceHeader({
     } catch (err) {
       setPendingSwitch(null)
       toast.error(extractErrorMessage(err, 'Could not switch perspective'))
+    }
+  }
+
+  const handleResetDemo = async () => {
+    try {
+      setResettingDemo(true)
+      setPendingSwitch(null)
+      const res = await resetDemo({})
+      onDemoPerspectiveSwitched(res.sessionToken)
+      toast.success('Demo reset to initial state', { duration: 1500 })
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Could not reset demo room'))
+    } finally {
+      setResettingDemo(false)
     }
   }
 
@@ -465,20 +482,36 @@ export function WorkspaceHeader({
         {/* Demo Mode Perspective Switcher */}
         {trip.isDemo && (
           <div className="border-t border-[#E6E4DD] bg-[#F3F1EA]">
-            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
-              <span className="label-kicker">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6 md:flex-nowrap">
+              <span className="label-kicker order-1 md:mr-auto">
                 Demo mode · Perspective switcher
               </span>
 
-              <SlidingSegmentedControl
-                ariaLabel="Demo friend perspective switcher"
-                roleMode="group"
-                indicatorTone="charcoal"
-                className="max-w-full overflow-x-auto bg-[#FFFFFF]"
-                value={activeDemoId}
-                onChange={handleDemoSwitch}
-                options={demoOptions}
-              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={resettingDemo}
+                onClick={handleResetDemo}
+                className="order-2 min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-medium text-[#141413] hover:bg-[#FAF9F6] md:order-3 md:min-h-[36px]"
+              >
+                <RotateCcw
+                  className="mr-2 size-4 text-ink-secondary"
+                  strokeWidth={1.5}
+                />
+                {resettingDemo ? 'Resetting...' : 'Reset demo'}
+              </Button>
+
+              <div className="order-3 w-full md:order-2 md:w-auto">
+                <SlidingSegmentedControl
+                  ariaLabel="Demo friend perspective switcher"
+                  roleMode="group"
+                  indicatorTone="charcoal"
+                  className="w-fit max-w-full overflow-x-auto bg-[#FFFFFF]"
+                  value={activeDemoId}
+                  onChange={handleDemoSwitch}
+                  options={demoOptions}
+                />
+              </div>
             </div>
           </div>
         )}
