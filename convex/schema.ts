@@ -16,7 +16,6 @@ export default defineSchema({
     name: v.string(),
     nameLower: v.string(),
     upiId: v.optional(v.string()),
-    upiNumber: v.optional(v.string()),
     avatarColor: v.string(),
     isClaimed: v.boolean(),
     passcodeHash: v.optional(v.string()),

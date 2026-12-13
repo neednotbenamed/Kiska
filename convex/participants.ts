@@ -9,7 +9,7 @@ import {
   pickAvatarColor,
   requireSession,
   requireTripByCode,
-  resolveUpiFields,
+  resolveOptionalUpiId,
   revokeParticipantSessions,
   sanitizeParticipant,
   verifyParticipantPinWithLockout,
@@ -21,24 +21,15 @@ export const joinOrClaimParticipant = mutation({
     code: v.string(),
     name: v.string(),
     pin: v.string(),
-    upiHandle: v.optional(v.string()),
     upiId: v.optional(v.string()),
-    upiNumber: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const trip = await requireTripByCode(ctx, args.code)
     const { name, nameLower } = normalizeName(args.name)
     const { hashHex, saltHex } = await hashPin(args.pin)
 
-    const hasExplicitUpi =
-      args.upiHandle !== undefined ||
-      args.upiId !== undefined ||
-      args.upiNumber !== undefined
-    const upi = resolveUpiFields({
-      upiHandle: args.upiHandle,
-      upiId: args.upiId,
-      upiNumber: args.upiNumber,
-    })
+    const hasExplicitUpi = args.upiId !== undefined
+    const upiId = resolveOptionalUpiId(args.upiId)
 
     const existing = await ctx.db
       .query('participants')
@@ -64,9 +55,7 @@ export const joinOrClaimParticipant = mutation({
         passcodeSalt: saltHex,
         failedPinAttempts: 0,
         pinLockedUntil: undefined,
-        ...(hasExplicitUpi
-          ? { upiId: upi.upiId, upiNumber: upi.upiNumber }
-          : {}),
+        ...(hasExplicitUpi ? { upiId } : {}),
       })
 
       const sessionToken = await createSessionForParticipant(
@@ -92,8 +81,7 @@ export const joinOrClaimParticipant = mutation({
       tripId: trip._id,
       name,
       nameLower,
-      upiId: upi.upiId,
-      upiNumber: upi.upiNumber,
+      upiId,
       avatarColor: pickAvatarColor(currentMembers.length),
       isClaimed: true,
       passcodeHash: hashHex,
@@ -124,20 +112,14 @@ export const addManualParticipant = mutation({
     code: v.string(),
     sessionToken: v.string(),
     name: v.string(),
-    upiHandle: v.optional(v.string()),
     upiId: v.optional(v.string()),
-    upiNumber: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const trip = await requireTripByCode(ctx, args.code)
     await requireSession(ctx, args.sessionToken, trip._id)
 
     const { name, nameLower } = normalizeName(args.name)
-    const upi = resolveUpiFields({
-      upiHandle: args.upiHandle,
-      upiId: args.upiId,
-      upiNumber: args.upiNumber,
-    })
+    const upiId = resolveOptionalUpiId(args.upiId)
 
     const existing = await ctx.db
       .query('participants')
@@ -161,8 +143,7 @@ export const addManualParticipant = mutation({
       tripId: trip._id,
       name,
       nameLower,
-      upiId: upi.upiId,
-      upiNumber: upi.upiNumber,
+      upiId,
       avatarColor: pickAvatarColor(currentMembers.length),
       isClaimed: false,
       failedPinAttempts: 0,
@@ -186,9 +167,7 @@ export const attemptUpdateOwnUpiDetails = internalMutation({
     code: v.string(),
     sessionToken: v.string(),
     pin: v.optional(v.string()),
-    upiHandle: v.optional(v.string()),
     upiId: v.optional(v.string()),
-    upiNumber: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<UpiUpdateAttemptResult> => {
     const trip = await requireTripByCode(ctx, args.code)
@@ -213,15 +192,10 @@ export const attemptUpdateOwnUpiDetails = internalMutation({
       }
     }
 
-    const upi = resolveUpiFields({
-      upiHandle: args.upiHandle,
-      upiId: args.upiId,
-      upiNumber: args.upiNumber,
-    })
+    const upiId = resolveOptionalUpiId(args.upiId)
 
     await ctx.db.patch(participant._id, {
-      upiId: upi.upiId,
-      upiNumber: upi.upiNumber,
+      upiId,
     })
 
     const updated = (await ctx.db.get(participant._id))!
@@ -237,9 +211,7 @@ export const updateOwnUpiDetails = action({
     code: v.string(),
     sessionToken: v.string(),
     pin: v.optional(v.string()),
-    upiHandle: v.optional(v.string()),
     upiId: v.optional(v.string()),
-    upiNumber: v.optional(v.string()),
   },
   handler: async (
     ctx,

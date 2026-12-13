@@ -1,5 +1,5 @@
 import { ConvexError } from 'convex/values'
-import { classifyUpiHandle } from '../../shared/math'
+import { parseUpiId } from '../../shared/math'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import {
@@ -31,7 +31,6 @@ export interface SanitizedParticipant {
   name: string
   nameLower: string
   upiId?: string
-  upiNumber?: string
   avatarColor: string
   isClaimed: boolean
   role: 'host' | 'member'
@@ -96,7 +95,6 @@ export function sanitizeParticipant(
     name: participant.name,
     nameLower: participant.nameLower,
     upiId: participant.upiId,
-    upiNumber: participant.upiNumber,
     avatarColor: participant.avatarColor,
     isClaimed: participant.isClaimed,
     role: participant.role,
@@ -104,52 +102,19 @@ export function sanitizeParticipant(
   }
 }
 
-/** Validates and routes optional UPI VPA or 8-10 digit UPI Number fields. */
-export function resolveUpiFields(input: {
-  upiHandle?: string
-  upiId?: string
-  upiNumber?: string
-}): { upiId?: string; upiNumber?: string } {
-  if (input.upiHandle !== undefined) {
-    const trimmed = input.upiHandle.trim()
-    if (trimmed.length === 0) {
-      return { upiId: undefined, upiNumber: undefined }
-    }
-    const classified = classifyUpiHandle(trimmed)
-    if (classified.kind === 'invalid') {
-      throw domainError('INVALID_UPI_HANDLE', classified.reason)
-    }
-    return classified.kind === 'vpa'
-      ? { upiId: classified.normalized, upiNumber: undefined }
-      : { upiId: undefined, upiNumber: classified.normalized }
+/** Validates an optional UPI ID; rejects bare prefixes without an @handle. */
+export function resolveOptionalUpiId(rawUpiId?: string): string | undefined {
+  if (rawUpiId === undefined) return undefined
+  const parsed = parseUpiId(rawUpiId)
+  if (parsed.status === 'empty') return undefined
+  if (parsed.status === 'valid') return parsed.upiId
+  if (parsed.status === 'needs_handle') {
+    throw domainError(
+      'INVALID_UPI_HANDLE',
+      'UPI ID must include a @bank/app handle (e.g. name@kotak or 9876543210@ybl)',
+    )
   }
-
-  let resolvedUpiId: string | undefined
-  let resolvedUpiNumber: string | undefined
-
-  if (input.upiId !== undefined && input.upiId.trim().length > 0) {
-    const classified = classifyUpiHandle(input.upiId)
-    if (classified.kind !== 'vpa') {
-      throw domainError(
-        'INVALID_UPI_HANDLE',
-        'UPI ID must be a valid VPA like name@bank',
-      )
-    }
-    resolvedUpiId = classified.normalized
-  }
-
-  if (input.upiNumber !== undefined && input.upiNumber.trim().length > 0) {
-    const classified = classifyUpiHandle(input.upiNumber)
-    if (classified.kind !== 'upi_number') {
-      throw domainError(
-        'INVALID_UPI_HANDLE',
-        'UPI Number must be 8 to 10 digits',
-      )
-    }
-    resolvedUpiNumber = classified.normalized
-  }
-
-  return { upiId: resolvedUpiId, upiNumber: resolvedUpiNumber }
+  throw domainError('INVALID_UPI_HANDLE', parsed.reason)
 }
 
 export async function generateUniqueRoomCode(
