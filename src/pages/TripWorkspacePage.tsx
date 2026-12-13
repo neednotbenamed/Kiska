@@ -202,7 +202,6 @@ export default function TripWorkspacePage() {
     <div className="min-h-[100dvh] bg-transparent pb-24 text-[#141413] md:pb-12">
       <WorkspaceHeader
         trip={trip}
-        participants={participants}
         currentParticipant={currentParticipant}
         sessionToken={sessionToken}
         expenseCount={expenses.length}
@@ -213,7 +212,7 @@ export default function TripWorkspacePage() {
           setEditingExpense(null)
           setExpenseSheetOpen(true)
         }}
-        onDemoPerspectiveSwitched={(token) => {
+        onDemoReset={(token) => {
           setExplicitlyLoggedOut(false)
           setViewOnly(false)
           setSessionToken(token)

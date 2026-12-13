@@ -17,7 +17,7 @@ Stores one record per trip workspace, indexed by `by_code` on `code`.
 - `name` (`string`): Trip title normalized to trimmed single spacing (at most 80 characters).
 - `currency` (`"INR"`): Fixed currency literal for integer-paisa calculations.
 - `hostParticipantId` (optional `Id<"participants">`): References the participant with `role: "host"`, patched right after seeding the initial member row.
-- `isDemo` (`boolean`): Marks the canonical `ARUN26` demo room (allowing the quick header perspective bar and displaying `Demo PIN: 1111` cues).
+- `isDemo` (`boolean`): Marks the canonical `ARUN26` demo room (displaying `Demo PIN: 1111` cues and enabling `Reset demo`).
 - `createdAt` (`number`): Creation timestamp in epoch milliseconds.
 
 ### `participants`

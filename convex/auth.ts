@@ -95,42 +95,6 @@ export const loginWithPin = action({
   },
 })
 
-export const switchDemoPerspective = mutation({
-  args: {
-    code: v.string(),
-    participantId: v.id('participants'),
-  },
-  handler: async (ctx, args) => {
-    const trip = await requireTripByCode(ctx, args.code)
-    if (!trip.isDemo) {
-      throw domainError(
-        'FORBIDDEN',
-        'Perspective switching without PIN is only available in demo rooms',
-      )
-    }
-
-    const participant = await ctx.db.get(args.participantId)
-    if (!participant || participant.tripId !== trip._id) {
-      throw domainError(
-        'PARTICIPANT_NOT_FOUND',
-        'Demo participant does not belong to this room',
-      )
-    }
-
-    const sessionToken = await createSessionForParticipant(
-      ctx,
-      trip._id,
-      participant._id,
-      Date.now(),
-    )
-
-    return {
-      sessionToken,
-      participant: sanitizeParticipant(participant),
-    }
-  },
-})
-
 export const logoutSession = mutation({
   args: {
     sessionToken: v.string(),

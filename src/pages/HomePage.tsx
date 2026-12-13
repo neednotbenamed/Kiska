@@ -30,6 +30,30 @@ import {
   normalizeRoomKeyInput,
 } from '@/lib/format'
 
+const DEMO_HIDDEN_KEY = 'kiska_demo_hidden'
+
+function readDemoHidden(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return window.localStorage.getItem(DEMO_HIDDEN_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+function persistDemoHidden(hidden: boolean): void {
+  if (typeof window === 'undefined') return
+  try {
+    if (hidden) {
+      window.localStorage.setItem(DEMO_HIDDEN_KEY, 'true')
+    } else {
+      window.localStorage.removeItem(DEMO_HIDDEN_KEY)
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 function getSettlementBarState(
   settledPaise: number,
   totalToSettlePaise: number,
@@ -52,8 +76,13 @@ function getSettlementBarState(
 
 export default function HomePage() {
   const navigate = useNavigate()
-  const { recentCodes, addRecentRoom, removeRecentRoom, pruneMissingRooms } =
-    useRecentRooms()
+  const {
+    recentCodes,
+    addRecentRoom,
+    removeRecentRoom,
+    pruneMissingRooms,
+    clearAllRooms,
+  } = useRecentRooms()
 
   const createTrip = useMutation(api.trips.createTrip)
   const openDemoTrip = useMutation(api.demo.openArunachalDemoTrip)
@@ -81,6 +110,9 @@ export default function HomePage() {
   const [joinError, setJoinError] = useState<string | null>(null)
   const [launchingDemo, setLaunchingDemo] = useState(false)
   const [resettingDemo, setResettingDemo] = useState(false)
+  const [isDemoHidden, setIsDemoHidden] = useState<boolean>(() =>
+    readDemoHidden(),
+  )
 
   const handleCreateRoom = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -161,6 +193,18 @@ export default function HomePage() {
     } finally {
       setResettingDemo(false)
     }
+  }
+
+  const handleClearAll = () => {
+    clearAllRooms()
+    setIsDemoHidden(true)
+    persistDemoHidden(true)
+    toast.success('Cleared recent rooms and demo', { duration: 1500 })
+  }
+
+  const handleRestoreDemo = () => {
+    setIsDemoHidden(false)
+    persistDemoHidden(false)
   }
 
   const demoProgress = demoSummary
@@ -357,151 +401,184 @@ export default function HomePage() {
               </Button>
             </form>
 
-            {/* Live Walkthrough Specimen & Demo Trigger */}
-            <aside
-              data-testid="home-demo-card"
-              aria-label="Interactive Arunachal walkthrough"
-              className="flex flex-col gap-4 rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-6"
-            >
-              {demoSummary === undefined ? (
-                <div className="flex flex-col gap-3">
-                  <Skeleton className="h-12 w-full rounded-[8px] bg-[#F3F1EA]" />
-                  <Skeleton className="h-32 w-full rounded-[8px] bg-[#F3F1EA]" />
-                  <Skeleton className="h-11 w-full rounded-[8px] bg-[#F3F1EA]" />
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-baseline justify-between gap-3 border-b border-[#E6E4DD] pb-3">
-                    <div className="min-w-0">
-                      <span className="label-kicker">
-                        Interactive walkthrough
-                      </span>
-                      <h2 className="mt-1 truncate font-serif text-lg font-semibold text-[#141413]">
-                        {demoSummary.name}
-                      </h2>
-                    </div>
-                    <RollingCurrency
-                      data-testid="home-demo-total"
-                      paise={demoSummary.totalTripSpendPaise}
-                      variant="card"
-                      className="shrink-0 font-serif text-xl font-medium text-[#141413]"
-                    />
+            {/* Live Walkthrough Specimen or Compact Restore Row */}
+            {isDemoHidden ? (
+              <div
+                data-testid="home-demo-restore-card"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] px-5 py-4"
+              >
+                <p className="text-sm text-ink-muted">
+                  Want to see how Kiska works?
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleRestoreDemo}
+                  className="min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6] px-4 text-sm font-medium text-[#141413] hover:border-[#141413] hover:bg-[#F3F1EA]"
+                >
+                  <Compass className="mr-2 size-4" strokeWidth={1.5} />
+                  Restore interactive demo
+                </Button>
+              </div>
+            ) : (
+              <aside
+                data-testid="home-demo-card"
+                aria-label="Interactive Arunachal walkthrough"
+                className="flex flex-col gap-4 rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-6"
+              >
+                {demoSummary === undefined ? (
+                  <div className="flex flex-col gap-3">
+                    <Skeleton className="h-12 w-full rounded-[8px] bg-[#F3F1EA]" />
+                    <Skeleton className="h-32 w-full rounded-[8px] bg-[#F3F1EA]" />
+                    <Skeleton className="h-11 w-full rounded-[8px] bg-[#F3F1EA]" />
                   </div>
-
-                  {demoSummary.previewExpenses.length === 0 ? (
-                    <div className="rounded-[8px] border border-dashed border-[#E6E4DD] bg-[#FAF9F6] px-3 py-4 text-center text-xs text-ink-muted">
-                      No expenses in demo yet
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-[#E6E4DD] rounded-[8px] border border-[#E6E4DD] bg-[#FAF9F6]">
-                      {demoSummary.previewExpenses.map((row, idx) => (
-                        <div
-                          key={`${row.title}-${String(idx)}`}
-                          className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
-                        >
-                          <div className="min-w-0">
-                            <span className="block truncate font-medium text-[#141413]">
-                              {row.title}
-                            </span>
-                            <span className="text-ink-muted">
-                              {row.modeLabel}
-                            </span>
-                          </div>
-                          <span className="shrink-0 font-medium text-[#141413] tabular-nums">
-                            {formatPaiseToINR(row.totalPaise)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="flex flex-col gap-2">
-                    <div
-                      data-testid="home-demo-progress-bar"
-                      role="progressbar"
-                      aria-label="Demo settlement progress"
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={Math.round(demoProgress.fillPercent)}
-                      className="h-1.5 w-full overflow-hidden rounded-sm bg-[#E6E4DD]"
-                    >
-                      <div
-                        data-testid="home-demo-progress-fill"
-                        className="h-full bg-[#0F6E4A] transition-[width] duration-300"
-                        style={{
-                          width: `${demoProgress.fillPercent.toFixed(2)}%`,
-                        }}
+                ) : (
+                  <>
+                    <div className="flex items-baseline justify-between gap-3 border-b border-[#E6E4DD] pb-3">
+                      <div className="min-w-0">
+                        <span className="label-kicker">
+                          Interactive walkthrough
+                        </span>
+                        <h2 className="mt-1 truncate font-serif text-lg font-semibold text-[#141413]">
+                          {demoSummary.name}
+                        </h2>
+                      </div>
+                      <RollingCurrency
+                        data-testid="home-demo-total"
+                        paise={demoSummary.totalTripSpendPaise}
+                        variant="card"
+                        className="shrink-0 font-serif text-xl font-medium text-[#141413]"
                       />
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted tabular-nums">
-                      <span>
-                        {demoSummary.participantCount}{' '}
-                        {demoSummary.participantCount === 1
-                          ? 'friend'
-                          : 'friends'}{' '}
-                        ·{' '}
-                        {demoProgress.isSettled
-                          ? 'All payments settled'
-                          : `${String(demoSummary.remainingPaymentsCount)} ${demoSummary.remainingPaymentsCount === 1 ? 'payment' : 'payments'}`}
-                      </span>
-                      <span data-testid="home-demo-progress-caption">
-                        {demoProgress.caption}
-                      </span>
+
+                    {demoSummary.previewExpenses.length === 0 ? (
+                      <div className="rounded-[8px] border border-dashed border-[#E6E4DD] bg-[#FAF9F6] px-3 py-4 text-center text-xs text-ink-muted">
+                        No expenses in demo yet
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-[#E6E4DD] rounded-[8px] border border-[#E6E4DD] bg-[#FAF9F6]">
+                        {demoSummary.previewExpenses.map((row, idx) => (
+                          <div
+                            key={`${row.title}-${String(idx)}`}
+                            className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <span className="block truncate font-medium text-[#141413]">
+                                {row.title}
+                              </span>
+                              <span className="text-ink-muted">
+                                {row.modeLabel}
+                              </span>
+                            </div>
+                            <span className="shrink-0 font-medium text-[#141413] tabular-nums">
+                              {formatPaiseToINR(row.totalPaise)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex flex-col gap-2">
+                      <div
+                        data-testid="home-demo-progress-bar"
+                        role="progressbar"
+                        aria-label="Demo settlement progress"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.round(demoProgress.fillPercent)}
+                        className="h-1.5 w-full overflow-hidden rounded-sm bg-[#E6E4DD]"
+                      >
+                        <div
+                          data-testid="home-demo-progress-fill"
+                          className="h-full bg-[#0F6E4A] transition-[width] duration-300"
+                          style={{
+                            width: `${demoProgress.fillPercent.toFixed(2)}%`,
+                          }}
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted tabular-nums">
+                        <span>
+                          {demoSummary.participantCount}{' '}
+                          {demoSummary.participantCount === 1
+                            ? 'friend'
+                            : 'friends'}{' '}
+                          ·{' '}
+                          {demoProgress.isSettled
+                            ? 'All payments settled'
+                            : `${String(demoSummary.remainingPaymentsCount)} ${demoSummary.remainingPaymentsCount === 1 ? 'payment' : 'payments'}`}
+                        </span>
+                        <span data-testid="home-demo-progress-caption">
+                          {demoProgress.caption}
+                        </span>
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <Button
-                      type="button"
-                      disabled={launchingDemo || resettingDemo}
-                      onClick={handleLaunchDemo}
-                      className="min-h-[44px] flex-1 rounded-[8px] bg-[#141413] px-4 text-sm font-medium text-[#FFFFFF] hover:bg-[#141413]/90"
-                    >
-                      <Compass className="mr-2 size-4" strokeWidth={1.5} />
-                      {launchingDemo
-                        ? 'Opening demo...'
-                        : demoSummary.isModified
-                          ? 'Continue interactive demo'
-                          : 'Explore interactive demo'}
-                    </Button>
-
-                    {demoSummary.isModified && (
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                       <Button
                         type="button"
-                        variant="outline"
-                        disabled={resettingDemo || launchingDemo}
-                        onClick={handleResetDemo}
-                        className="min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-4 text-sm font-medium text-[#141413] hover:bg-[#F3F1EA]"
+                        disabled={launchingDemo || resettingDemo}
+                        onClick={handleLaunchDemo}
+                        className="min-h-[44px] flex-1 rounded-[8px] bg-[#141413] px-4 text-sm font-medium text-[#FFFFFF] hover:bg-[#141413]/90"
                       >
-                        <RotateCcw
-                          className="mr-2 size-4 text-ink-secondary"
-                          strokeWidth={1.5}
-                        />
-                        {resettingDemo ? 'Resetting...' : 'Reset demo'}
+                        <Compass className="mr-2 size-4" strokeWidth={1.5} />
+                        {launchingDemo
+                          ? 'Opening demo...'
+                          : demoSummary.isModified
+                            ? 'Continue interactive demo'
+                            : 'Explore interactive demo'}
                       </Button>
-                    )}
-                  </div>
-                </>
-              )}
-            </aside>
+
+                      {demoSummary.isModified && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={resettingDemo || launchingDemo}
+                          onClick={handleResetDemo}
+                          className="min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-4 text-sm font-medium text-[#141413] hover:bg-[#F3F1EA]"
+                        >
+                          <RotateCcw
+                            className="mr-2 size-4 text-ink-secondary"
+                            strokeWidth={1.5}
+                          />
+                          {resettingDemo ? 'Resetting...' : 'Reset demo'}
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </aside>
+            )}
           </div>
         </section>
 
         {/* Recent Rooms */}
         <section aria-label="Recent rooms" className="flex flex-col gap-4">
-          <div className="flex items-center justify-between border-b border-[#E6E4DD] pb-3">
-            <h2 className="label-kicker">Recent rooms</h2>
-            {recentCodes.length > 0 && (
-              <span className="text-xs text-ink-muted tabular-nums">
-                {recentCodes.length} saved on this device
-              </span>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E4DD] pb-3">
+            <div className="flex flex-wrap items-baseline gap-3">
+              <h2 className="label-kicker">Recent rooms</h2>
+              {recentCodes.length > 0 && (
+                <span className="text-xs text-ink-muted tabular-nums">
+                  {recentCodes.length} saved on this device
+                </span>
+              )}
+            </div>
+
+            {(recentCodes.length > 0 || !isDemoHidden) && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleClearAll}
+                className="min-h-[44px] rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-medium text-ink-secondary hover:border-[#141413] hover:bg-[#F3F1EA] hover:text-[#141413] md:min-h-[36px]"
+              >
+                Clear all
+              </Button>
             )}
           </div>
 
           {recentCodes.length === 0 ? (
             <div className="rounded-[12px] border border-dashed border-[#E6E4DD] bg-[#FFFFFF] px-6 py-8 text-center">
               <p className="text-sm text-ink-secondary">
-                No rooms visited yet. Create a room, join with a key, or explore the Arunachal demo above.
+                No rooms visited yet. Create a room, join with a key, or open the interactive demo above.
               </p>
             </div>
           ) : recentSummaries === undefined ? (

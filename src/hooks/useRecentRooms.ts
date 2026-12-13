@@ -81,10 +81,16 @@ export function useRecentRooms() {
     })
   }, [])
 
+  const clearAllRooms = useCallback(() => {
+    setRecentCodes([])
+    persistRecentCodes([])
+  }, [])
+
   return {
     recentCodes,
     addRecentRoom,
     removeRecentRoom,
     pruneMissingRooms,
+    clearAllRooms,
   }
 }

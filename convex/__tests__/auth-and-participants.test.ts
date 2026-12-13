@@ -168,15 +168,6 @@ describe('Convex auth, PIN lockout, claiming, UPI & participant guards', () => {
       (b) => b.participantId === bhavya.participantId,
     )
     expect(bhavyaBal?.netPaise).toBe(10000)
-
-    // Non-demo room forbids passwordless perspective switching
-    await expectConvexErrorCode(
-      t.mutation(api.auth.switchDemoPerspective, {
-        code: host.code,
-        participantId: host.participantId,
-      }),
-      'FORBIDDEN',
-    )
   })
 
   it('preserves past expense snapshots on mid-trip manual add, protects UPI edits with PIN, and blocks deleting referenced friends', async () => {
