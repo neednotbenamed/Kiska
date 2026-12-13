@@ -9,9 +9,9 @@ import {
   verifyPin,
 } from './crypto'
 
-export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000
-export const PIN_MAX_FAILED_ATTEMPTS = 5
-export const PIN_LOCKOUT_MS = 60 * 1000
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000
+const PIN_MAX_FAILED_ATTEMPTS = 5
+const PIN_LOCKOUT_MS = 60 * 1000
 
 const AVATAR_PALETTE = [
   '#141413',

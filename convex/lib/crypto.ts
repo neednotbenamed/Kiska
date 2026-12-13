@@ -31,7 +31,7 @@ function timingSafeEqualHex(a: string, b: string): boolean {
 }
 
 /** Validates that a PIN is strictly 4 numeric digits. */
-export function assertValidPinFormat(pin: string): string {
+function assertValidPinFormat(pin: string): string {
   if (!PIN_REGEX.test(pin)) {
     throw new ConvexError({
       code: 'INVALID_PIN_FORMAT',

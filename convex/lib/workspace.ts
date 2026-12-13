@@ -11,17 +11,17 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { sanitizeParticipant, type SanitizedParticipant } from './guards'
 
-export interface ExpenseWithItems extends Doc<'expenses'> {
+interface ExpenseWithItems extends Doc<'expenses'> {
   items: Doc<'expenseItems'>[]
 }
 
-export interface TripDashboardSnapshot {
+interface TripDashboardSnapshot {
   totalTripSpendPaise: number
   balances: ReadonlyArray<ParticipantBalance>
   simplifiedTransfers: ReadonlyArray<SimplifiedTransfer>
 }
 
-export interface LoadedTripLedger {
+interface LoadedTripLedger {
   participants: Doc<'participants'>[]
   sanitizedParticipants: SanitizedParticipant[]
   expensesWithItems: ExpenseWithItems[]
