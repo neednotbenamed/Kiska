@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import { UpiHandleChips } from '@/components/kiska/UpiHandleChips'
 import { useRecentRooms } from '@/hooks/useRecentRooms'
 import { saveRoomSessionToken } from '@/hooks/useRoomSession'
 import {
@@ -232,6 +233,7 @@ export default function HomePage() {
                       {upiPreview.kind === 'invalid' && upiPreview.reason}
                     </p>
                   )}
+                  <UpiHandleChips value={upiInput} onSelect={setUpiInput} />
                 </div>
               </div>
             </div>

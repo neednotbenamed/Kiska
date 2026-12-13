@@ -4,7 +4,6 @@ import {
   Download,
   ExternalLink,
   MessageSquareShare,
-  Smartphone,
   UserCog,
 } from 'lucide-react'
 import { QRCodeCanvas, QRCodeSVG } from 'qrcode.react'
@@ -12,7 +11,10 @@ import { toast } from 'sonner'
 import {
   buildUpiPaymentLinks,
   classifyUpiHandle,
+  COMMON_UPI_HANDLES,
   formatPaiseToINR,
+  resolveUpiNumberToVpa,
+  type CommonUpiHandle,
 } from '../../../../shared/math'
 import { Button } from '@/components/ui/button'
 import {
@@ -87,7 +89,6 @@ function downloadLabeledQrPng(params: {
   const ctx = out.getContext('2d')
   if (!ctx) return false
 
-  // Warm Alabaster outer backdrop + crisp white ledger card
   ctx.fillStyle = '#FAF9F6'
   ctx.fillRect(0, 0, width, height)
 
@@ -202,6 +203,7 @@ function UpiQrModalBody({
   isMobile,
 }: UpiQrModalProps & { isMobile: boolean }) {
   const [qrMode, setQrMode] = useState<QrMode>('universal')
+  const [selectedHandle, setSelectedHandle] = useState<CommonUpiHandle>('upi')
   const qrCanvasRef = useRef<HTMLCanvasElement | null>(null)
 
   if (!transfer || !toParticipant) return null
@@ -224,9 +226,16 @@ function UpiQrModalBody({
     onOpenManageFriends()
   }
 
+  const resolvedVpa =
+    resolution.kind === 'vpa'
+      ? resolution.address
+      : resolution.kind === 'upi_number'
+        ? resolveUpiNumberToVpa(resolution.number, selectedHandle)
+        : null
+
   return (
-    <div className="flex flex-col gap-3.5 sm:gap-5">
-      <div className="flex items-baseline justify-between rounded-[12px] border border-[#E6E4DD] bg-[#FAF9F6] px-4 py-2.5 sm:py-3">
+    <div className="flex flex-col gap-3 sm:gap-4">
+      <div className="flex items-baseline justify-between rounded-[12px] border border-[#E6E4DD] bg-[#FAF9F6] px-4 py-2.5">
         <span className="label-kicker">Settlement Amount</span>
         <span
           data-testid="upi-modal-amount"
@@ -236,10 +245,15 @@ function UpiQrModalBody({
         </span>
       </div>
 
-      {resolution.kind === 'vpa' && (
-        <VpaPaymentSection
+      {resolvedVpa !== null && (
+        <QrPaymentSection
           recipientName={toParticipant.name}
-          vpaAddress={resolution.address}
+          vpaAddress={resolvedVpa}
+          bareUpiNumber={
+            resolution.kind === 'upi_number' ? resolution.number : undefined
+          }
+          selectedHandle={selectedHandle}
+          onSelectHandle={setSelectedHandle}
           amountPaise={transfer.amountPaise}
           amountLabel={amountLabel}
           qrMode={qrMode}
@@ -247,18 +261,6 @@ function UpiQrModalBody({
           qrCanvasRef={qrCanvasRef}
           isMobile={isMobile}
           onCopy={handleCopy}
-        />
-      )}
-
-      {resolution.kind === 'upi_number' && (
-        <UpiNumberSection
-          upiNumber={resolution.number}
-          amountPaise={transfer.amountPaise}
-          amountLabel={amountLabel}
-          payeeName={toParticipant.name}
-          isSelfRecipient={isSelfRecipient}
-          onCopy={handleCopy}
-          onOpenManageFriends={handleOpenManageFriends}
         />
       )}
 
@@ -277,9 +279,12 @@ function UpiQrModalBody({
   )
 }
 
-function VpaPaymentSection({
+function QrPaymentSection({
   recipientName,
   vpaAddress,
+  bareUpiNumber,
+  selectedHandle,
+  onSelectHandle,
   amountPaise,
   amountLabel,
   qrMode,
@@ -290,6 +295,9 @@ function VpaPaymentSection({
 }: {
   recipientName: string
   vpaAddress: string
+  bareUpiNumber?: string
+  selectedHandle: CommonUpiHandle
+  onSelectHandle: (handle: CommonUpiHandle) => void
   amountPaise: number
   amountLabel: string
   qrMode: QrMode
@@ -366,15 +374,50 @@ function VpaPaymentSection({
         </button>
       </div>
 
+      {bareUpiNumber && (
+        <div
+          data-testid="upi-handle-switcher"
+          className="flex flex-col gap-1.5 rounded-[12px] border border-[#E6E4DD] bg-[#FAF9F6] p-3"
+        >
+          <span className="text-[11px] font-semibold text-[#141413]/70">
+            Select recipient&apos;s UPI bank handle for {bareUpiNumber}
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {COMMON_UPI_HANDLES.map((handle) => {
+              const active = selectedHandle === handle
+              return (
+                <button
+                  key={handle}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onSelectHandle(handle)}
+                  className={cn(
+                    'min-h-[44px] min-w-[44px] rounded-[8px] border px-2.5 text-xs font-semibold transition-colors md:min-h-[34px]',
+                    active
+                      ? 'border-[#141413] bg-[#141413] text-[#FFFFFF]'
+                      : 'border-[#E6E4DD] bg-[#F3F1EA] text-[#141413] hover:border-[#141413]/40',
+                  )}
+                >
+                  @{handle}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       <div
         data-testid="upi-qr-container"
         data-qr-mode={qrMode}
         data-qr-value={activeUri}
-        className="mx-auto flex flex-col items-center rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-3.5 sm:p-5"
+        className={cn(
+          'mx-auto flex flex-col items-center rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]',
+          bareUpiNumber ? 'p-3 sm:p-3.5' : 'p-3.5 sm:p-5',
+        )}
       >
         <QRCodeSVG
           value={activeUri}
-          size={isMobile ? 160 : 196}
+          size={isMobile ? (bareUpiNumber ? 136 : 160) : bareUpiNumber ? 156 : 188}
           level="M"
           bgColor="#FFFFFF"
           fgColor="#141413"
@@ -395,12 +438,15 @@ function VpaPaymentSection({
       </div>
 
       <div className="divide-y divide-[#E6E4DD] rounded-[12px] border border-[#E6E4DD] bg-[#FAF9F6]">
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-2 px-3.5 py-2">
           <div className="min-w-0">
             <span className="block text-[11px] font-semibold text-[#141413]/60">
               UPI ID
             </span>
-            <span className="block truncate font-mono text-xs font-semibold text-[#141413]">
+            <span
+              data-testid="upi-modal-vpa"
+              className="block truncate font-mono text-xs font-semibold text-[#141413]"
+            >
               {links.payeeAddress}
             </span>
           </div>
@@ -415,12 +461,34 @@ function VpaPaymentSection({
           </Button>
         </div>
 
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+        {bareUpiNumber && (
+          <div className="flex items-center justify-between gap-2 px-3.5 py-2">
+            <div className="min-w-0">
+              <span className="block text-[11px] font-semibold text-[#141413]/60">
+                UPI Number
+              </span>
+              <span className="block truncate font-mono text-xs font-semibold text-[#141413] tabular-nums">
+                {bareUpiNumber}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onCopy(bareUpiNumber, 'UPI Number')}
+              className="min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413] md:min-h-[36px]"
+            >
+              <Copy className="mr-1.5 size-3.5" />
+              Copy Number
+            </Button>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-2 px-3.5 py-2">
           <div>
             <span className="block text-[11px] font-semibold text-[#141413]/60">
               Amount
             </span>
-            <span className="block font-semibold text-sm text-[#141413] tabular-nums">
+            <span className="block text-sm font-semibold text-[#141413] tabular-nums">
               {amountLabel}
             </span>
           </div>
@@ -449,6 +517,7 @@ function VpaPaymentSection({
 
         <a
           href={activeUri}
+          data-testid="upi-open-app-link"
           className="inline-flex min-h-[44px] items-center justify-center rounded-[8px] bg-[#141413] px-3 text-xs font-semibold text-[#FFFFFF] transition-colors hover:bg-[#141413]/90"
         >
           <ExternalLink className="mr-1.5 size-3.5" />
@@ -457,112 +526,10 @@ function VpaPaymentSection({
       </div>
 
       <p className="text-center text-xs text-[#141413]/60">
-        Universal QR or Copy UPI ID avoids Google Pay&apos;s unsigned personal-link block.
+        {bareUpiNumber
+          ? `Verify ${recipientName}'s bank name in your UPI app before entering your PIN.`
+          : "Universal QR or Copy UPI ID avoids Google Pay's unsigned personal-link block."}
       </p>
-    </div>
-  )
-}
-
-function UpiNumberSection({
-  upiNumber,
-  amountPaise,
-  amountLabel,
-  payeeName,
-  isSelfRecipient,
-  onCopy,
-  onOpenManageFriends,
-}: {
-  upiNumber: string
-  amountPaise: number
-  amountLabel: string
-  payeeName: string
-  isSelfRecipient: boolean
-  onCopy: (value: string, label: string) => Promise<void>
-  onOpenManageFriends: () => void
-}) {
-  const links = buildUpiPaymentLinks({
-    vpa: upiNumber,
-    payeeName,
-    amountPaise,
-    note: 'Kiska Settlement',
-  })
-
-  return (
-    <div
-      data-testid="upi-number-card"
-      className="flex flex-col gap-4 rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-5"
-    >
-      <div className="flex items-start gap-3">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-[8px] border border-[#E6E4DD] bg-[#F3F1EA] text-[#141413]">
-          <Smartphone className="size-4" />
-        </div>
-        <div>
-          <h3 className="font-serif text-base font-semibold text-[#141413]">
-            Pay via UPI Number
-          </h3>
-          <p className="mt-0.5 text-xs text-[#141413]/65">
-            {payeeName} saved an 8–10 digit UPI Number rather than a @handle VPA.
-          </p>
-        </div>
-      </div>
-
-      <div className="divide-y divide-[#E6E4DD] rounded-[8px] border border-[#E6E4DD] bg-[#FAF9F6]">
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
-          <div>
-            <span className="block text-[11px] font-semibold text-[#141413]/60">
-              UPI Number
-            </span>
-            <span className="block font-mono text-base font-bold text-[#141413] tabular-nums">
-              {upiNumber}
-            </span>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onCopy(upiNumber, 'UPI Number')}
-            className="min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413]"
-          >
-            <Copy className="mr-1.5 size-3.5" />
-            Copy Number
-          </Button>
-        </div>
-
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
-          <div>
-            <span className="block text-[11px] font-semibold text-[#141413]/60">
-              Amount
-            </span>
-            <span className="block text-sm font-semibold text-[#141413] tabular-nums">
-              {amountLabel}
-            </span>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onCopy(links.amountFormatted, amountLabel)}
-            className="min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413]"
-          >
-            <Copy className="mr-1.5 size-3.5" />
-            Copy Amount
-          </Button>
-        </div>
-      </div>
-
-      <p className="text-xs text-[#141413]/65">
-        UPI Numbers are paid directly via Google Pay or PhonePe&apos;s phone/UPI-number payment screen rather than a scanned QR.
-      </p>
-
-      {isSelfRecipient && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onOpenManageFriends}
-          className="min-h-[44px] w-full rounded-[8px] border-[#141413] bg-[#FFFFFF] text-xs font-semibold text-[#141413] hover:bg-[#F3F1EA]"
-        >
-          <UserCog className="mr-1.5 size-3.5" />
-          Add @handle UPI ID in Manage Friends
-        </Button>
-      )}
     </div>
   )
 }

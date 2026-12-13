@@ -1,5 +1,18 @@
 import { assertPositivePaise, MathValidationError } from './money'
 
+export const COMMON_UPI_HANDLES = [
+  'upi',
+  'ybl',
+  'oksbi',
+  'okaxis',
+  'okicici',
+  'okhdfcbank',
+  'ibl',
+  'ptyes',
+] as const
+
+export type CommonUpiHandle = (typeof COMMON_UPI_HANDLES)[number]
+
 export type UpiHandleClassification =
   | { kind: 'vpa'; normalized: string }
   | { kind: 'upi_number'; normalized: string }
@@ -72,6 +85,35 @@ export function classifyUpiHandle(input: string): UpiHandleClassification {
     kind: 'invalid',
     reason: 'Expected VPA (name@handle) or 8-10 digit UPI number',
   }
+}
+
+/**
+ * Resolves an 8-10 digit UPI Number into a full VPA (`<digits>@<handle>`),
+ * defaulting to `@upi` when no bank handle is provided.
+ */
+export function resolveUpiNumberToVpa(
+  upiNumber: string,
+  handle: string = 'upi',
+): string {
+  const classifiedNumber = classifyUpiHandle(upiNumber)
+  if (classifiedNumber.kind !== 'upi_number') {
+    throw new MathValidationError(
+      'INVALID_UPI_HANDLE',
+      'Expected an 8-10 digit UPI number',
+    )
+  }
+
+  const cleanHandle = handle.trim().replace(/^@+/, '').toLowerCase()
+  const candidate = `${classifiedNumber.normalized}@${cleanHandle}`
+  const classifiedVpa = classifyUpiHandle(candidate)
+  if (classifiedVpa.kind !== 'vpa') {
+    throw new MathValidationError(
+      'INVALID_UPI_HANDLE',
+      'Invalid UPI handle suffix',
+    )
+  }
+
+  return classifiedVpa.normalized
 }
 
 /**

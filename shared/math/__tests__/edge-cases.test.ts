@@ -5,11 +5,13 @@ import {
   calculateItemizedBillPaise,
   calculateItemTaxPaise,
   classifyUpiHandle,
+  COMMON_UPI_HANDLES,
   computeTripBalances,
   formatPaiseToINR,
   MathValidationError,
   parsePercentToBps,
   parseRupeesToPaise,
+  resolveUpiNumberToVpa,
   simplifyDebts,
   splitAmountPaise,
   type BalanceExpenseInput,
@@ -343,5 +345,42 @@ describe('UPI handle classification and URI builder', () => {
 
     const tnEncoded = links.fixedAmountUri.split('&tn=')[1]!
     expect(decodeURIComponent(tnEncoded).length).toBeLessThanOrEqual(50)
+  })
+
+  it('resolves 8-10 digit UPI numbers to VPA handles and generates clean QR URIs', () => {
+    expect(COMMON_UPI_HANDLES).toEqual([
+      'upi',
+      'ybl',
+      'oksbi',
+      'okaxis',
+      'okicici',
+      'okhdfcbank',
+      'ibl',
+      'ptyes',
+    ])
+
+    expect(resolveUpiNumberToVpa('+91 98765 43210')).toBe('9876543210@upi')
+    expect(resolveUpiNumberToVpa('9876543210', 'ybl')).toBe('9876543210@ybl')
+    expect(resolveUpiNumberToVpa('12345678', '@OKSBI')).toBe('12345678@oksbi')
+
+    expect(() => resolveUpiNumberToVpa('charan@okicici', 'upi')).toThrow()
+    expect(() => resolveUpiNumberToVpa('9876543210', 'bad!')).toThrow()
+
+    for (const handle of COMMON_UPI_HANDLES) {
+      const resolvedVpa = resolveUpiNumberToVpa('9876543210', handle)
+      const links = buildUpiPaymentLinks({
+        vpa: resolvedVpa,
+        payeeName: 'Diya',
+        amountPaise: 41200,
+        note: 'Kiska Settlement',
+      })
+      expect(links.payeeAddress).toBe(`9876543210@${handle}`)
+      expect(links.universalUri).toBe(
+        `upi://pay?pa=9876543210%40${handle}&pn=Diya&cu=INR`,
+      )
+      expect(links.fixedAmountUri).toBe(
+        `upi://pay?pa=9876543210%40${handle}&pn=Diya&am=412.00&cu=INR&tn=Kiska%20Settlement`,
+      )
+    }
   })
 })

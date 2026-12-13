@@ -43,7 +43,10 @@ export {
 export {
   buildUpiPaymentLinks,
   classifyUpiHandle,
+  COMMON_UPI_HANDLES,
+  resolveUpiNumberToVpa,
   type BuildUpiPaymentLinksParams,
+  type CommonUpiHandle,
   type UpiHandleClassification,
   type UpiPaymentLinks,
 } from './upi'
