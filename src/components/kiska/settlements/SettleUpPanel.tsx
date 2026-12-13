@@ -59,9 +59,9 @@ function buildWhatsAppSummary(params: {
   ]
 
   if (params.transfers.length === 0) {
-    lines.push('All settled — ₹0.00 remaining across all friends.')
+    lines.push('All payments settled — ₹0.00 remaining across all friends.')
   } else {
-    lines.push(`Minimum Transfers (${String(params.transfers.length)}):`)
+    lines.push(`Amount to be paid (${String(params.transfers.length)}):`)
     for (const transfer of params.transfers) {
       const fromName =
         params.participantMap.get(transfer.fromParticipantId)?.name ?? 'Member'
@@ -153,7 +153,7 @@ export function SettleUpPanel({
     })
     const ok = await copyTextToClipboard(summary)
     if (ok) {
-      toast.success('Copied WhatsApp summary')
+      toast.success('Copied WhatsApp summary', { duration: 1600 })
     } else {
       toast.error('Clipboard copy unavailable')
     }
@@ -169,9 +169,7 @@ export function SettleUpPanel({
     const ok = await copyTextToClipboard(
       `${fromName} owes ${toName} ${amount} for ${tripName}. Settle in Kiska: ${shareUrl}`,
     )
-    if (ok) {
-      toast.success(`Copied reminder for ${fromName}`)
-    } else {
+    if (!ok) {
       toast.error('Clipboard copy unavailable')
     }
     return ok
@@ -238,11 +236,11 @@ export function SettleUpPanel({
 
   return (
     <div className="flex flex-col gap-8">
-      {/* Minimum Transfers Section */}
-      <section aria-label="Minimum transfers" className="flex flex-col gap-4">
+      {/* Amount to be Paid Section */}
+      <section aria-label="Amount to be paid" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="label-kicker">
-            Minimum transfers ({String(transfers.length)})
+            Amount to be paid ({String(transfers.length)})
           </h2>
 
           <RollingLabelButton
@@ -260,7 +258,7 @@ export function SettleUpPanel({
               No expenses to settle yet
             </h3>
             <p className="mx-auto mt-2 max-w-[44ch] text-sm text-ink-secondary">
-              Log your first meal, cab, or itemized bill to calculate minimum transfers across the group.
+              Log your first meal, cab, or itemized bill to calculate payments across the group
             </p>
             <Button
               type="button"
@@ -283,7 +281,7 @@ export function SettleUpPanel({
               <CheckCircle2 className="size-5" strokeWidth={1.5} />
             </div>
             <h3 className="mt-3 font-serif text-xl font-semibold text-[#141413]">
-              All settled
+              All payments settled
             </h3>
             <p className="mt-1 text-sm font-medium text-[#0F6E4A] tabular-nums">
               ₹0.00 remaining across all friends
@@ -306,8 +304,8 @@ export function SettleUpPanel({
             {renderBucket({
               testId: 'section-other-transfers',
               title: currentParticipant
-                ? 'Other group transfers'
-                : 'All group transfers',
+                ? 'Other group payments'
+                : 'All group payments',
               helperNote: currentParticipant
                 ? 'Between other trip members'
                 : 'Sign in as a friend to pay or record repayments',

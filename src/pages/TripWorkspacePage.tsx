@@ -36,6 +36,23 @@ export default function TripWorkspacePage() {
     code.length > 0 ? { code, sessionToken } : 'skip',
   )
 
+  const [cachedWorkspace, setCachedWorkspace] = useState<{
+    code: string
+    data: NonNullable<typeof workspace>
+  } | null>(null)
+
+  if (
+    workspace &&
+    (cachedWorkspace?.code !== code || cachedWorkspace.data !== workspace)
+  ) {
+    setCachedWorkspace({ code, data: workspace })
+  }
+
+  const effectiveWorkspace =
+    workspace === undefined && cachedWorkspace?.code === code
+      ? cachedWorkspace.data
+      : workspace
+
   const [viewOnly, setViewOnly] = useState(false)
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('ledger')
   const [breakdownParticipantId, setBreakdownParticipantId] = useState<
@@ -49,10 +66,10 @@ export default function TripWorkspacePage() {
   const [switchModalOpen, setSwitchModalOpen] = useState(false)
 
   useEffect(() => {
-    if (workspace?.trip.code) {
-      addRecentRoom(workspace.trip.code)
+    if (effectiveWorkspace?.trip.code) {
+      addRecentRoom(effectiveWorkspace.trip.code)
     }
-  }, [workspace?.trip.code, addRecentRoom])
+  }, [effectiveWorkspace?.trip.code, addRecentRoom])
 
   if (!code) {
     return (
@@ -73,7 +90,7 @@ export default function TripWorkspacePage() {
     )
   }
 
-  if (workspace === undefined) {
+  if (effectiveWorkspace === undefined) {
     return (
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
         <Skeleton className="h-14 w-full rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]" />
@@ -90,7 +107,7 @@ export default function TripWorkspacePage() {
     )
   }
 
-  if (workspace === null) {
+  if (effectiveWorkspace === null) {
     return (
       <main className="mx-auto flex min-h-[100dvh] max-w-xl flex-col justify-center px-4 py-12">
         <div className="rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-8">
@@ -114,7 +131,7 @@ export default function TripWorkspacePage() {
   }
 
   const { trip, participants, currentParticipant, expenses, settlements, dashboard } =
-    workspace
+    effectiveWorkspace
 
   if (!currentParticipant && !viewOnly) {
     return (
@@ -144,6 +161,8 @@ export default function TripWorkspacePage() {
         participants={participants}
         currentParticipant={currentParticipant}
         sessionToken={sessionToken}
+        expenseCount={expenses.length}
+        remainingTransfersCount={dashboard.simplifiedTransfers.length}
         onOpenSwitchUser={() => setSwitchModalOpen(true)}
         onOpenManageFriends={() => setFriendsDrawerOpen(true)}
         onOpenAddExpense={() => {

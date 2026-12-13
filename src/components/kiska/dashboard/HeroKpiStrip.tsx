@@ -96,12 +96,12 @@ export function HeroKpiStrip({
           {isSettled ? (
             <span className="inline-flex items-center gap-1 font-medium text-[#0F6E4A]">
               <CheckCircle2 className="size-4" strokeWidth={1.5} />
-              <span>All settled</span>
+              <span>All payments settled</span>
             </span>
           ) : (
             <span className="font-medium text-[#141413]">
               {remainingTransfersCount}{' '}
-              {remainingTransfersCount === 1 ? 'transfer left' : 'transfers left'}
+              {remainingTransfersCount === 1 ? 'payment left' : 'payments left'}
             </span>
           )}
         </div>
@@ -137,7 +137,7 @@ export function HeroKpiStrip({
           >
             <span>
               {isSettled
-                ? 'All transfers settled'
+                ? 'All payments settled'
                 : `${formatPaiseToINR(progress.settledPaise)} of ${formatPaiseToINR(progress.totalPoolPaise)} settled`}
             </span>
             {progress.yourRemainingPaise > 0 && !isSettled && (

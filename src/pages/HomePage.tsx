@@ -148,14 +148,14 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-10 sm:px-6 sm:py-12">
+      <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
         <section className="max-w-[65ch]">
           <p className="label-kicker">Group expense splitter</p>
-          <h1 className="mt-2 font-serif text-4xl font-semibold tracking-tight text-[#141413] sm:text-5xl">
+          <h1 className="mt-1 font-serif text-4xl font-semibold tracking-tight text-[#141413] sm:text-5xl">
             Split every trip down to the paisa
           </h1>
-          <p className="mt-3 text-base text-ink-secondary">
-            Track equal bills, shared cabs, and itemized restaurant receipts with per-item GST, then settle in minimum UPI transfers.
+          <p className="mt-2 text-base text-ink-secondary">
+            Track equal bills, shared cabs, and itemized restaurant receipts with per-item GST, then settle in minimum UPI payments.
           </p>
         </section>
 
@@ -272,9 +272,9 @@ export default function HomePage() {
           <div className="flex flex-col gap-6 lg:col-span-5">
             <form
               onSubmit={handleJoinRoom}
-              className="flex flex-col gap-5 rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-6"
+              className="flex flex-col gap-4 rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-6"
             >
-              <div className="border-b border-[#E6E4DD] pb-4">
+              <div className="border-b border-[#E6E4DD] pb-3">
                 <h2 className="font-serif text-2xl font-semibold text-[#141413]">
                   Join existing room
                 </h2>
@@ -366,7 +366,7 @@ export default function HomePage() {
                   />
                 </div>
                 <div className="flex items-center justify-between text-xs text-ink-muted tabular-nums">
-                  <span>4 friends · 3 transfers</span>
+                  <span>4 friends · 3 payments</span>
                   <span>₹0.00 of ₹874.00 settled</span>
                 </div>
               </div>
@@ -470,8 +470,8 @@ export default function HomePage() {
                           }
                         >
                           {room.remainingTransfersCount === 0
-                            ? 'All settled'
-                            : `${String(room.remainingTransfersCount)} transfers left`}
+                            ? 'All payments settled'
+                            : `${String(room.remainingTransfersCount)} ${room.remainingTransfersCount === 1 ? 'payment left' : 'payments left'}`}
                         </span>
                       </p>
                     </div>

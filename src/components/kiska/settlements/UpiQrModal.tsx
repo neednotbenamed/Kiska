@@ -197,12 +197,16 @@ function UpiQrModalBody({
     ? parseUpiId(toParticipant.upiId)
     : null
 
-  const handleCopy = async (value: string, label: string) => {
+  const handleCopy = async (
+    value: string,
+    label: string,
+    announceToast = false,
+  ) => {
     const ok = await copyTextToClipboard(value)
-    if (ok) {
-      toast.success(`Copied ${label}`)
-    } else {
+    if (!ok) {
       toast.error('Clipboard copy unavailable')
+    } else if (announceToast) {
+      toast.success(`Copied ${label}`, { duration: 1600 })
     }
     return ok
   }
@@ -288,7 +292,11 @@ function QrPaymentSection({
   onChangeMode: (mode: QrMode) => void
   qrCanvasRef: React.RefObject<HTMLCanvasElement | null>
   isMobile: boolean
-  onCopy: (value: string, label: string) => Promise<boolean>
+  onCopy: (
+    value: string,
+    label: string,
+    announceToast?: boolean,
+  ) => Promise<boolean>
 }) {
   const [showRawUri, setShowRawUri] = useState(false)
 
@@ -437,8 +445,9 @@ function QrPaymentSection({
             idleLabel="Copy Request"
             copiedLabel="Copied"
             idleIcon={<MessageSquareShare className="size-4" strokeWidth={1.5} />}
-            onAction={() => onCopy(receiveRequestText, 'payment request')}
+            onAction={() => onCopy(receiveRequestText, 'payment request', true)}
             className="min-h-[44px] bg-[#141413] text-[#FFFFFF] hover:bg-[#141413]/90 md:min-h-[44px]"
+            confirmedClassName="bg-[#0F6E4A] text-[#FFFFFF] hover:bg-[#0F6E4A]"
           />
         </div>
       ) : (
@@ -500,7 +509,11 @@ function MissingUpiSection({
   tripName: string
   tripCode: string
   amountLabel: string
-  onCopy: (value: string, label: string) => Promise<boolean>
+  onCopy: (
+    value: string,
+    label: string,
+    announceToast?: boolean,
+  ) => Promise<boolean>
   onOpenManageFriends: () => void
 }) {
   const shareUrl = buildRoomShareUrl(tripCode)
@@ -538,8 +551,9 @@ function MissingUpiSection({
           idleLabel="Copy Payment Request"
           copiedLabel="Copied"
           idleIcon={<MessageSquareShare className="size-4" strokeWidth={1.5} />}
-          onAction={() => onCopy(whatsappRequest, 'payment request')}
+          onAction={() => onCopy(whatsappRequest, 'payment request', true)}
           className="min-h-[44px] w-full bg-[#141413] text-[#FFFFFF] hover:bg-[#141413]/90 md:min-h-[44px]"
+          confirmedClassName="bg-[#0F6E4A] text-[#FFFFFF] hover:bg-[#0F6E4A]"
         />
       )}
     </div>

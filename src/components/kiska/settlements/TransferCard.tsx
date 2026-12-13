@@ -26,21 +26,14 @@ function getTransferSubtitle(
   recipient?: WorkspaceParticipant,
 ): string {
   const parsed = recipient?.upiId ? parseUpiId(recipient.upiId) : null
-  if (role === 'receive') {
-    if (!parsed || parsed.status !== 'valid') {
-      return 'Add your UPI ID in Friends to display a receive QR'
-    }
-    return parsed.provider
-      ? `Receive via ${parsed.upiId} · ${parsed.provider.label}`
-      : `Receive via ${parsed.upiId}`
-  }
-
   if (!parsed || parsed.status !== 'valid') {
-    return 'No UPI ID saved yet'
+    return role === 'receive'
+      ? 'Add your UPI ID in Friends to display a receive QR'
+      : 'No UPI ID saved yet'
   }
   return parsed.provider
-    ? `UPI ID: ${parsed.upiId} · ${parsed.provider.label}`
-    : `UPI ID: ${parsed.upiId}`
+    ? `${parsed.upiId} · ${parsed.provider.label}`
+    : parsed.upiId
 }
 
 export function TransferCard({
