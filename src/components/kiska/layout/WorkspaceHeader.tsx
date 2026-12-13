@@ -17,6 +17,7 @@ import type { Id } from '../../../../convex/_generated/dataModel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { RollingLabelButton } from '@/components/kiska/motion/RollingLabelButton'
+import { SlidingSegmentedControl } from '@/components/kiska/motion/SlidingSegmentedControl'
 import { buildRoomShareUrl, copyTextToClipboard } from '@/lib/clipboard'
 import { extractErrorMessage, formatRoomKey } from '@/lib/format'
 import type { WorkspaceParticipant, WorkspaceTrip } from '@/lib/types'
@@ -27,10 +28,89 @@ interface WorkspaceHeaderProps {
   participants: WorkspaceParticipant[]
   currentParticipant: WorkspaceParticipant | null
   sessionToken?: string
+  expenseCount: number
+  remainingTransfersCount: number
   onOpenSwitchUser: () => void
   onOpenManageFriends: () => void
   onOpenAddExpense: () => void
   onDemoPerspectiveSwitched: (token: string) => void
+}
+
+interface SettlementStatusMeta {
+  dotClass: string
+  textClass: string
+  label: string
+}
+
+function getSettlementStatusMeta(
+  expenseCount: number,
+  remainingTransfersCount: number,
+): SettlementStatusMeta {
+  if (expenseCount === 0) {
+    return {
+      dotClass: 'bg-[#C9C6BC]',
+      textClass: 'text-ink-muted',
+      label: 'No expenses yet',
+    }
+  }
+  if (remainingTransfersCount > 0) {
+    return {
+      dotClass: 'bg-[#B45309]',
+      textClass: 'text-ink-secondary',
+      label: 'Not yet settled',
+    }
+  }
+  return {
+    dotClass: 'bg-[#0F6E4A]',
+    textClass: 'text-[#0F6E4A]',
+    label: 'Settled',
+  }
+}
+
+function TripTitleEditor({
+  titleDraft,
+  saving,
+  compact,
+  onChangeDraft,
+  onSubmit,
+}: {
+  titleDraft: string
+  saving: boolean
+  compact: boolean
+  onChangeDraft: (next: string) => void
+  onSubmit: (e: React.FormEvent) => void
+}) {
+  return (
+    <form
+      onSubmit={onSubmit}
+      className={cn(
+        'flex items-center gap-2',
+        compact && 'min-w-0 flex-1',
+      )}
+    >
+      <Input
+        value={titleDraft}
+        onChange={(e) => onChangeDraft(e.target.value)}
+        maxLength={80}
+        autoFocus
+        className={cn(
+          'rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] font-serif text-base font-semibold',
+          compact ? 'h-11 min-w-0 flex-1' : 'h-9 w-52',
+        )}
+      />
+      <Button
+        type="submit"
+        size="sm"
+        disabled={saving}
+        className={cn(
+          'rounded-[8px] bg-[#141413] px-3 text-[#FFFFFF]',
+          compact ? 'min-h-[44px] min-w-[44px]' : 'min-h-[36px]',
+        )}
+      >
+        <Check className="size-4" strokeWidth={1.5} />
+      </Button>
+    </form>
+  )
 }
 
 export function WorkspaceHeader({
@@ -38,6 +118,8 @@ export function WorkspaceHeader({
   participants,
   currentParticipant,
   sessionToken,
+  expenseCount,
+  remainingTransfersCount,
   onOpenSwitchUser,
   onOpenManageFriends,
   onOpenAddExpense,
@@ -49,25 +131,26 @@ export function WorkspaceHeader({
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState(trip.name)
   const [savingTitle, setSavingTitle] = useState(false)
-  const [switchingDemoId, setSwitchingDemoId] = useState<string | null>(null)
+  const [pendingSwitch, setPendingSwitch] = useState<{
+    fromId: string | undefined
+    toId: string
+  } | null>(null)
+
+  if (pendingSwitch && currentParticipant?._id !== pendingSwitch.fromId) {
+    setPendingSwitch(null)
+  }
 
   const handleCopyCode = async () => {
-    const formatted = formatRoomKey(trip.code)
-    const ok = await copyTextToClipboard(formatted)
-    if (ok) {
-      toast.success(`Copied room key ${formatted}`)
-    } else {
+    const ok = await copyTextToClipboard(formatRoomKey(trip.code))
+    if (!ok) {
       toast.error('Clipboard copy unavailable')
     }
     return ok
   }
 
   const handleCopyShareLink = async () => {
-    const url = buildRoomShareUrl(trip.code)
-    const ok = await copyTextToClipboard(url)
-    if (ok) {
-      toast.success('Copied share link')
-    } else {
+    const ok = await copyTextToClipboard(buildRoomShareUrl(trip.code))
+    if (!ok) {
       toast.error('Clipboard copy unavailable')
     }
     return ok
@@ -95,19 +178,36 @@ export function WorkspaceHeader({
     }
   }
 
-  const handleDemoSwitch = async (participantId: Id<'participants'>) => {
+  const handleDemoSwitch = async (nextParticipantId: string) => {
+    const activeNow = pendingSwitch?.toId ?? currentParticipant?._id
+    if (nextParticipantId === activeNow) return
+    setPendingSwitch({
+      fromId: currentParticipant?._id,
+      toId: nextParticipantId,
+    })
     try {
-      setSwitchingDemoId(participantId)
-      const res = await switchDemo({ code: trip.code, participantId })
+      const res = await switchDemo({
+        code: trip.code,
+        participantId: nextParticipantId as Id<'participants'>,
+      })
       onDemoPerspectiveSwitched(res.sessionToken)
     } catch (err) {
+      setPendingSwitch(null)
       toast.error(extractErrorMessage(err, 'Could not switch perspective'))
-    } finally {
-      setSwitchingDemoId(null)
     }
   }
 
   const formattedCode = formatRoomKey(trip.code)
+  const statusMeta = getSettlementStatusMeta(
+    expenseCount,
+    remainingTransfersCount,
+  )
+  const activeDemoId = pendingSwitch?.toId ?? currentParticipant?._id ?? ''
+  const demoOptions = participants.map((p) => ({
+    value: p._id,
+    label: p.name,
+  }))
+  const canEditTitle = Boolean(editingTitle && currentParticipant && sessionToken)
 
   return (
     <>
@@ -128,24 +228,14 @@ export function WorkspaceHeader({
               /
             </span>
 
-            {editingTitle && currentParticipant && sessionToken ? (
-              <form onSubmit={handleSaveTitle} className="flex items-center gap-2">
-                <Input
-                  value={titleDraft}
-                  onChange={(e) => setTitleDraft(e.target.value)}
-                  maxLength={80}
-                  autoFocus
-                  className="h-9 w-52 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] font-serif text-base font-semibold"
-                />
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={savingTitle}
-                  className="min-h-[36px] rounded-[8px] bg-[#141413] px-3 text-[#FFFFFF]"
-                >
-                  <Check className="size-4" strokeWidth={1.5} />
-                </Button>
-              </form>
+            {canEditTitle ? (
+              <TripTitleEditor
+                titleDraft={titleDraft}
+                saving={savingTitle}
+                compact={false}
+                onChangeDraft={setTitleDraft}
+                onSubmit={handleSaveTitle}
+              />
             ) : (
               <div className="flex min-w-0 items-center gap-1">
                 <h1 className="truncate font-serif text-xl font-semibold text-[#141413]">
@@ -167,9 +257,18 @@ export function WorkspaceHeader({
               </div>
             )}
 
-            <span className="hidden shrink-0 items-center gap-2 pl-1 text-xs font-medium text-ink-muted lg:inline-flex">
-              <span className="size-1.5 rounded-full bg-[#0F6E4A]" aria-hidden="true" />
-              <span>Live sync</span>
+            <span
+              data-testid="trip-status-indicator"
+              className={cn(
+                'inline-flex shrink-0 items-center gap-2 pl-1 text-xs font-medium whitespace-nowrap',
+                statusMeta.textClass,
+              )}
+            >
+              <span
+                className={cn('size-1.5 rounded-full', statusMeta.dotClass)}
+                aria-hidden="true"
+              />
+              <span>{statusMeta.label}</span>
             </span>
           </div>
 
@@ -210,7 +309,10 @@ export function WorkspaceHeader({
                   ? `${currentParticipant.name} · Switch`
                   : 'View Only · Sign In'}
               </span>
-              <ArrowLeftRight className="size-4 shrink-0 text-ink-muted" strokeWidth={1.5} />
+              <ArrowLeftRight
+                className="size-4 shrink-0 text-ink-muted"
+                strokeWidth={1.5}
+              />
             </button>
 
             <Button
@@ -219,7 +321,10 @@ export function WorkspaceHeader({
               onClick={onOpenManageFriends}
               className="min-h-[36px] rounded-[8px] border-[#E6E4DD] bg-[#F3F1EA] px-3 text-xs font-medium text-[#141413] hover:bg-[#E6E4DD]"
             >
-              <Users className="mr-2 size-4 text-ink-secondary" strokeWidth={1.5} />
+              <Users
+                className="mr-2 size-4 text-ink-secondary"
+                strokeWidth={1.5}
+              />
               <span>Friends</span>
             </Button>
 
@@ -236,7 +341,7 @@ export function WorkspaceHeader({
           </div>
         </div>
 
-        {/* Mobile Header (Two compact rows) */}
+        {/* Mobile Header */}
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-2 md:hidden">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-1">
@@ -248,37 +353,34 @@ export function WorkspaceHeader({
                 <ArrowLeft className="size-4" strokeWidth={1.5} />
               </Link>
 
-              {editingTitle && currentParticipant && sessionToken ? (
-                <form
+              {canEditTitle ? (
+                <TripTitleEditor
+                  titleDraft={titleDraft}
+                  saving={savingTitle}
+                  compact={true}
+                  onChangeDraft={setTitleDraft}
                   onSubmit={handleSaveTitle}
-                  className="flex min-w-0 flex-1 items-center gap-2"
-                >
-                  <Input
-                    value={titleDraft}
-                    onChange={(e) => setTitleDraft(e.target.value)}
-                    maxLength={80}
-                    autoFocus
-                    className="h-11 min-w-0 flex-1 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] font-serif text-base font-semibold"
-                  />
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={savingTitle}
-                    className="min-h-[44px] min-w-[44px] rounded-[8px] bg-[#141413] px-3 text-[#FFFFFF]"
-                  >
-                    <Check className="size-4" strokeWidth={1.5} />
-                  </Button>
-                </form>
+                />
               ) : (
                 <div className="flex min-w-0 flex-1 items-center gap-1">
-                  <span
-                    className="size-1.5 shrink-0 rounded-full bg-[#0F6E4A]"
-                    aria-label="Live sync"
-                    title="Live sync"
-                  />
-                  <h1 className="truncate font-serif text-lg font-semibold text-[#141413]">
-                    {trip.name}
-                  </h1>
+                  <div className="min-w-0 flex-1">
+                    <h1 className="truncate font-serif text-base font-semibold leading-tight text-[#141413]">
+                      {trip.name}
+                    </h1>
+                    <span
+                      data-testid="trip-status-indicator-mobile"
+                      className={cn(
+                        'inline-flex items-center gap-1 text-xs font-medium',
+                        statusMeta.textClass,
+                      )}
+                    >
+                      <span
+                        className={cn('size-1.5 rounded-full', statusMeta.dotClass)}
+                        aria-hidden="true"
+                      />
+                      <span>{statusMeta.label}</span>
+                    </span>
+                  </div>
                   {currentParticipant && (
                     <button
                       type="button"
@@ -302,7 +404,10 @@ export function WorkspaceHeader({
               onClick={onOpenManageFriends}
               className="min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#F3F1EA] px-3 text-xs font-medium text-[#141413]"
             >
-              <Users className="mr-1 size-4 text-ink-secondary" strokeWidth={1.5} />
+              <Users
+                className="mr-1 size-4 text-ink-secondary"
+                strokeWidth={1.5}
+              />
               <span>Friends</span>
             </Button>
           </div>
@@ -349,7 +454,10 @@ export function WorkspaceHeader({
                   {currentParticipant ? currentParticipant.name : 'View Only'}
                 </span>
               </span>
-              <ArrowLeftRight className="size-4 shrink-0 text-ink-muted" strokeWidth={1.5} />
+              <ArrowLeftRight
+                className="size-4 shrink-0 text-ink-muted"
+                strokeWidth={1.5}
+              />
             </button>
           </div>
         </div>
@@ -361,27 +469,16 @@ export function WorkspaceHeader({
               <span className="label-kicker">
                 Demo mode · Perspective switcher
               </span>
-              <div className="flex flex-wrap items-center gap-2">
-                {participants.map((p) => {
-                  const active = currentParticipant?._id === p._id
-                  return (
-                    <button
-                      key={p._id}
-                      type="button"
-                      disabled={switchingDemoId === p._id}
-                      onClick={() => handleDemoSwitch(p._id)}
-                      className={cn(
-                        'min-h-[44px] rounded-[8px] border px-3 text-xs font-medium transition-colors md:min-h-[36px]',
-                        active
-                          ? 'border-[#141413] bg-[#141413] text-[#FFFFFF]'
-                          : 'border-[#E6E4DD] bg-[#FFFFFF] text-[#141413] hover:border-[#C9C6BC]',
-                      )}
-                    >
-                      {p.name}
-                    </button>
-                  )
-                })}
-              </div>
+
+              <SlidingSegmentedControl
+                ariaLabel="Demo friend perspective switcher"
+                roleMode="group"
+                indicatorTone="charcoal"
+                className="max-w-full overflow-x-auto bg-[#FFFFFF]"
+                value={activeDemoId}
+                onChange={handleDemoSwitch}
+                options={demoOptions}
+              />
             </div>
           </div>
         )}

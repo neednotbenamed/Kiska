@@ -17,7 +17,7 @@ export default function App() {
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </div>
-        <Toaster position="top-center" />
+        <Toaster />
       </div>
     </BrowserRouter>
   )

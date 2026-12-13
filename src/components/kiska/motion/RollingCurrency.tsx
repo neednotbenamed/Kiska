@@ -65,6 +65,7 @@ export function RollingCurrency({
       const targetNodes = allNodes.slice(startIndex)
       if (targetNodes.length === 0) return
 
+      gsap.killTweensOf(allNodes)
       gsap.fromTo(
         targetNodes,
         { yPercent: direction * 60, opacity: 0.35 },
@@ -74,6 +75,7 @@ export function RollingCurrency({
           duration: 0.36,
           stagger: 0.024,
           ease: 'power3.out',
+          overwrite: 'auto',
           clearProps: 'transform,opacity',
         },
       )

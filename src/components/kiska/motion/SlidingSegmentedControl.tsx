@@ -54,6 +54,8 @@ export function SlidingSegmentedControl<T extends string>({
       const targetW = activeButton.offsetWidth
       const targetH = activeButton.offsetHeight
 
+      gsap.killTweensOf(indicator)
+
       if (!animate || reducedMotion) {
         gsap.set(indicator, {
           x: targetX,
@@ -69,7 +71,7 @@ export function SlidingSegmentedControl<T extends string>({
           width: targetW,
           height: targetH,
           opacity: 1,
-          duration: 0.28,
+          duration: 0.22,
           ease: 'power3.out',
           overwrite: 'auto',
         })
@@ -109,7 +111,7 @@ export function SlidingSegmentedControl<T extends string>({
         aria-hidden="true"
         data-testid="sliding-segment-indicator"
         className={cn(
-          'pointer-events-none absolute top-0 left-0 z-0 rounded-[6px] opacity-0',
+          'pointer-events-none absolute top-0 left-0 z-0 rounded-[6px] opacity-0 will-change-transform',
           indicatorTone === 'charcoal'
             ? 'bg-[#141413]'
             : 'border border-[#E6E4DD] bg-[#FFFFFF]',
@@ -136,7 +138,7 @@ export function SlidingSegmentedControl<T extends string>({
             data-testid={option.testId}
             onClick={() => onChange(option.value)}
             className={cn(
-              'relative z-10 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[6px] px-3 text-xs font-medium whitespace-nowrap transition-[color,transform] active:scale-[0.98] md:min-h-[36px] md:min-w-0',
+              'relative z-10 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[6px] px-3 text-xs font-medium whitespace-nowrap transition-colors active:opacity-80 antialiased md:min-h-[36px] md:min-w-0',
               active
                 ? indicatorTone === 'charcoal'
                   ? 'text-[#FFFFFF]'
