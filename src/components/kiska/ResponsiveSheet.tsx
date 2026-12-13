@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import {
   Sheet,
   SheetContent,
@@ -6,21 +6,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { useIsMobileViewport } from '@/hooks/useIsMobileViewport'
 import { cn } from '@/lib/utils'
-
-const MOBILE_QUERY = '(max-width: 767px)'
-
-function subscribeViewport(callback: () => void): () => void {
-  if (typeof window === 'undefined') return () => {}
-  const mq = window.matchMedia(MOBILE_QUERY)
-  mq.addEventListener('change', callback)
-  return () => mq.removeEventListener('change', callback)
-}
-
-function getViewportSnapshot(): boolean {
-  if (typeof window === 'undefined') return false
-  return window.matchMedia(MOBILE_QUERY).matches
-}
 
 interface ResponsiveSheetProps {
   open: boolean
@@ -45,11 +32,7 @@ export function ResponsiveSheet({
   footer,
   desktopMaxWidthClass = 'md:max-w-[540px]',
 }: ResponsiveSheetProps) {
-  const isMobile = useSyncExternalStore(
-    subscribeViewport,
-    getViewportSnapshot,
-    () => false,
-  )
+  const isMobile = useIsMobileViewport()
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>

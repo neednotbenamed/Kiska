@@ -14,7 +14,7 @@ import { RoomEntryGate } from '@/components/kiska/layout/RoomEntryGate'
 import { SwitchUserModal } from '@/components/kiska/layout/SwitchUserModal'
 import { WorkspaceHeader } from '@/components/kiska/layout/WorkspaceHeader'
 import { ManageFriendsDrawer } from '@/components/kiska/participants/ManageFriendsDrawer'
-import { SettleUpPreview } from '@/components/kiska/settlements/SettleUpPreview'
+import { SettleUpPanel } from '@/components/kiska/settlements/SettleUpPanel'
 import { useRecentRooms } from '@/hooks/useRecentRooms'
 import { useRoomSession } from '@/hooks/useRoomSession'
 import { normalizeRoomKeyInput } from '@/lib/format'
@@ -228,10 +228,19 @@ export default function TripWorkspacePage() {
               }}
             />
           ) : (
-            <SettleUpPreview
+            <SettleUpPanel
+              tripCode={trip.code}
               tripName={trip.name}
+              totalTripSpendPaise={dashboard.totalTripSpendPaise}
+              hasExpenses={expenses.length > 0}
               participants={participants}
+              balances={dashboard.balances}
               transfers={dashboard.simplifiedTransfers}
+              settlements={settlements}
+              currentParticipant={currentParticipant}
+              sessionToken={sessionToken}
+              onOpenManageFriends={() => setFriendsDrawerOpen(true)}
+              onSwitchToLedger={() => setActiveTab('ledger')}
             />
           )}
         </section>
