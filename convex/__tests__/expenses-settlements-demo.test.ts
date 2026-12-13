@@ -161,16 +161,40 @@ describe('Convex expenses, settlements, and Arunachal demo seeder', () => {
     expect(remainingItems).toHaveLength(0)
   })
 
-  it('spawns isolated Arunachal demo trips with exact benchmark math and distinct room codes', async () => {
+  it('enforces canonical ARUN26 singleton demo room, live progress summary, and atomic reset', async () => {
     const t = createBackendTest()
-    const demo1 = await t.mutation(api.demo.createArunachalDemoTrip, {})
-    const demo2 = await t.mutation(api.demo.createArunachalDemoTrip, {})
 
-    expect(demo1.code).not.toBe(demo2.code)
+    const preSummary = await t.query(api.demo.getDemoSummary, {})
+    expect(preSummary).toMatchObject({
+      exists: false,
+      code: 'ARUN26',
+      name: 'Arunachal Pradesh Trip',
+      totalTripSpendPaise: 241000,
+      participantCount: 4,
+      expenseCount: 3,
+      remainingPaymentsCount: 3,
+      settledPaise: 0,
+      totalToSettlePaise: 87400,
+      progressRatio: 0,
+      isModified: false,
+    })
+
+    const demo1 = await t.mutation(api.demo.openArunachalDemoTrip, {})
+    const demo2 = await t.mutation(api.demo.openArunachalDemoTrip, {})
+    const demo3 = await t.mutation(api.demo.openArunachalDemoTrip, {})
+
+    expect(demo1.code).toBe('ARUN26')
+    expect(demo2.code).toBe('ARUN26')
+    expect(demo3.code).toBe('ARUN26')
+    expect(demo2.tripId).toBe(demo1.tripId)
+    expect(demo3.tripId).toBe(demo1.tripId)
+
+    const allTrips = await t.run(async (ctx) => ctx.db.query('trips').collect())
+    expect(allTrips).toHaveLength(1)
 
     const ws = await t.query(api.trips.getTripWorkspace, {
       code: demo1.code,
-      sessionToken: demo1.sessionToken,
+      sessionToken: demo3.sessionToken,
     })
     expect(ws!.trip.isDemo).toBe(true)
     expect(ws!.dashboard.totalTripSpendPaise).toBe(241000)
@@ -188,6 +212,7 @@ describe('Convex expenses, settlements, and Arunachal demo seeder', () => {
     expect(byName.get('Diya')).toBe(-87400)
 
     const bhavya = ws!.participants.find((p) => p.name === 'Bhavya')!
+    const charan = ws!.participants.find((p) => p.name === 'Charan')!
     const diya = ws!.participants.find((p) => p.name === 'Diya')!
     expect(bhavya.upiId).toBe('bhavya@kotak')
     expect(diya.upiId).toBe('diya@ybl')
@@ -199,18 +224,80 @@ describe('Convex expenses, settlements, and Arunachal demo seeder', () => {
     })
     expect(switched.participant.name).toBe('Diya')
 
-    // Summary batch query returns public stats cleanly
-    const summaries = await t.query(api.trips.getTripsSummaryByCodes, {
-      codes: [demo1.code, demo2.code, 'MISSING'],
+    // Partial ₹300 repayment updates getDemoSummary live
+    await t.mutation(api.settlements.recordSettlement, {
+      code: 'ARUN26',
+      sessionToken: switched.sessionToken,
+      fromParticipantId: diya._id,
+      toParticipantId: charan._id,
+      amountPaise: 30000,
+      note: 'GPay',
     })
-    expect(summaries).toHaveLength(2)
+
+    const modifiedSummary = await t.query(api.demo.getDemoSummary, {})
+    expect(modifiedSummary).toMatchObject({
+      exists: true,
+      code: 'ARUN26',
+      totalTripSpendPaise: 241000,
+      settledPaise: 30000,
+      totalToSettlePaise: 87400,
+      remainingPaymentsCount: 3,
+      isModified: true,
+    })
+    expect(modifiedSummary.progressRatio).toBeGreaterThan(0.3)
+
+    // Summary batch query keeps ARUN26 and filters out non-canonical legacy demo rooms
+    await t.run(async (ctx) => {
+      await ctx.db.insert('trips', {
+        code: 'LEGACY',
+        name: 'Legacy Demo',
+        currency: 'INR',
+        isDemo: true,
+        createdAt: Date.now(),
+      })
+    })
+    const summaries = await t.query(api.trips.getTripsSummaryByCodes, {
+      codes: ['ARUN26', 'LEGACY', 'MISSING'],
+    })
+    expect(summaries).toHaveLength(1)
     expect(summaries[0]).toMatchObject({
-      code: demo1.code,
+      code: 'ARUN26',
       participantCount: 4,
       totalTripSpendPaise: 241000,
       remainingTransfersCount: 3,
+      settledPaise: 30000,
+      totalToSettlePaise: 87400,
       isDemo: true,
     })
+
+    // Atomic reset restores pristine ledger and issues a fresh working session token
+    const resetRes = await t.mutation(api.demo.resetArunachalDemoTrip, {})
+    expect(resetRes.code).toBe('ARUN26')
+    expect(resetRes.tripId).toBe(demo1.tripId)
+
+    const restoredSummary = await t.query(api.demo.getDemoSummary, {})
+    expect(restoredSummary).toMatchObject({
+      exists: true,
+      code: 'ARUN26',
+      name: 'Arunachal Pradesh Trip',
+      totalTripSpendPaise: 241000,
+      participantCount: 4,
+      expenseCount: 3,
+      remainingPaymentsCount: 3,
+      settledPaise: 0,
+      totalToSettlePaise: 87400,
+      progressRatio: 0,
+      isModified: false,
+    })
+
+    const wsAfterReset = await t.query(api.trips.getTripWorkspace, {
+      code: 'ARUN26',
+      sessionToken: resetRes.sessionToken,
+    })
+    expect(wsAfterReset!.currentParticipant?.name).toBe('Charan')
+    expect(wsAfterReset!.settlements).toHaveLength(0)
+    expect(wsAfterReset!.expenses).toHaveLength(3)
+    expect(wsAfterReset!.participants).toHaveLength(4)
   })
 
   it('enforces settlement authorization, cross-room isolation, and repayment guards', async () => {

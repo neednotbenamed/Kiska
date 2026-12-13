@@ -122,6 +122,7 @@ export async function generateUniqueRoomCode(
 ): Promise<string> {
   for (let attempt = 0; attempt < 25; attempt += 1) {
     const candidate = generateRoomCodeCandidate()
+    if (candidate === 'ARUN26') continue
     const existing = await ctx.db
       .query('trips')
       .withIndex('by_code', (q) => q.eq('code', candidate))
