@@ -12,6 +12,19 @@ describe('Convex REST HTTP API (/api/trips)', () => {
     expect(preflight.status).toBe(204)
     expect(preflight.headers.get('Access-Control-Allow-Origin')).toBe('*')
 
+    // POST /api/trips rejects bare prefix / UPI number without @handle -> 400
+    const badUpiRes = await t.fetch('/api/trips', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Bad UPI',
+        hostName: 'Aarav',
+        pin: '1234',
+        upiId: '9876543210',
+      }),
+    })
+    expect(badUpiRes.status).toBe(400)
+
     // POST /api/trips -> 201
     const createRes = await t.fetch('/api/trips', {
       method: 'POST',
@@ -20,7 +33,7 @@ describe('Convex REST HTTP API (/api/trips)', () => {
         name: 'Ladakh Ride',
         hostName: 'Aarav',
         pin: '1234',
-        upiHandle: 'aarav@okaxis',
+        upiId: 'aarav@okaxis',
       }),
     })
     expect(createRes.status).toBe(201)

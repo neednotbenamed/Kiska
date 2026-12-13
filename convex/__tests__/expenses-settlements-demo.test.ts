@@ -2,6 +2,7 @@
 import { ConvexError } from 'convex/values'
 import { describe, expect, it } from 'vitest'
 import { api } from '../_generated/api'
+import type { Id } from '../_generated/dataModel'
 import { createBackendTest } from '../../tests/convexHelpers'
 
 async function expectConvexErrorCode(
@@ -186,8 +187,10 @@ describe('Convex expenses, settlements, and Arunachal demo seeder', () => {
     expect(byName.get('Charan')).toBe(49800)
     expect(byName.get('Diya')).toBe(-87400)
 
+    const bhavya = ws!.participants.find((p) => p.name === 'Bhavya')!
     const diya = ws!.participants.find((p) => p.name === 'Diya')!
-    expect(diya.upiNumber).toBe('9876543210')
+    expect(bhavya.upiId).toBe('bhavya@kotak')
+    expect(diya.upiId).toBe('diya@ybl')
 
     // Demo room allows switching perspective without PIN
     const switched = await t.mutation(api.auth.switchDemoPerspective, {
@@ -354,7 +357,7 @@ describe('Convex expenses, settlements, and Arunachal demo seeder', () => {
       name: 'Spiti 12-Friend Expedition',
       hostName: 'Shubam Basavaraj Rachappanavar',
       pin: '1234',
-      upiHandle: 'upi://pay?pa=naksh@kotak&pn=Naksh&cu=INR',
+      upiId: 'upi://pay?pa=naksh@kotak&pn=Naksh&cu=INR',
     })
 
     const addedIds = [host.participantId]
@@ -363,7 +366,7 @@ describe('Convex expenses, settlements, and Arunachal demo seeder', () => {
         code: host.code,
         sessionToken: host.sessionToken,
         name: `Traveler ${String(i)}`,
-        upiHandle: i % 2 === 0 ? `98765432${String(10 + i).slice(-2)}` : `t${String(i)}@oksbi`,
+        upiId: i % 2 === 0 ? `98765432${String(10 + i).slice(-2)}@ybl` : `t${String(i)}@oksbi`,
       })
       addedIds.push(friend.participant._id)
     }
@@ -423,8 +426,8 @@ describe('Convex expenses, settlements, and Arunachal demo seeder', () => {
     await t.mutation(api.settlements.recordSettlement, {
       code: host.code,
       sessionToken: host.sessionToken,
-      fromParticipantId: firstTransfer.fromParticipantId,
-      toParticipantId: firstTransfer.toParticipantId,
+      fromParticipantId: firstTransfer.fromParticipantId as Id<'participants'>,
+      toParticipantId: firstTransfer.toParticipantId as Id<'participants'>,
       amountPaise: partialAmount,
       note: 'Kotak NEFT',
     })

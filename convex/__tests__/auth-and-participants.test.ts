@@ -25,7 +25,7 @@ describe('Convex auth, PIN lockout, claiming, UPI & participant guards', () => {
       name: 'Spiti Valley',
       hostName: 'Aarav',
       pin: '1234',
-      upiHandle: 'aarav@okicici',
+      upiId: 'aarav@okicici',
     })
 
     expect(created.code).toMatch(/^[A-HJ-KM-NP-Z2-9]{6}$/)
@@ -61,9 +61,9 @@ describe('Convex auth, PIN lockout, claiming, UPI & participant guards', () => {
       code: host.code,
       name: 'Bhavya',
       pin: '2222',
-      upiHandle: '+91 98765 43210',
+      upiId: '9876543210@ybl',
     })
-    expect(bhavya.participant.upiNumber).toBe('9876543210')
+    expect(bhavya.participant.upiId).toBe('9876543210@ybl')
     assertNoSecretFields(bhavya)
 
     // Joining with already-claimed name (case-insensitive) prompts PIN login
@@ -207,10 +207,48 @@ describe('Convex auth, PIN lockout, claiming, UPI & participant guards', () => {
       code: host.code,
       sessionToken: host.sessionToken,
       name: 'Diya',
-      upiHandle: '9988776655',
+      upiId: '9988776655@ybl',
     })
     expect(diya.participant.isClaimed).toBe(false)
-    expect(diya.participant.upiNumber).toBe('9988776655')
+    expect(diya.participant.upiId).toBe('9988776655@ybl')
+
+    // Reject bare numbers and prefixes without @handle across all mutations & actions
+    await expectConvexErrorCode(
+      t.mutation(api.trips.createTrip, {
+        name: 'Bad UPI Room',
+        hostName: 'Host',
+        pin: '1234',
+        upiId: '9876543210',
+      }),
+      'INVALID_UPI_HANDLE',
+    )
+    await expectConvexErrorCode(
+      t.mutation(api.participants.joinOrClaimParticipant, {
+        code: host.code,
+        name: 'Incomplete',
+        pin: '1234',
+        upiId: 'naksh',
+      }),
+      'INVALID_UPI_HANDLE',
+    )
+    await expectConvexErrorCode(
+      t.mutation(api.participants.addManualParticipant, {
+        code: host.code,
+        sessionToken: host.sessionToken,
+        name: 'Incomplete',
+        upiId: '9876543210',
+      }),
+      'INVALID_UPI_HANDLE',
+    )
+    await expectConvexErrorCode(
+      t.action(api.participants.updateOwnUpiDetails, {
+        code: host.code,
+        sessionToken: charan.sessionToken,
+        pin: '4321',
+        upiId: 'charan',
+      }),
+      'INVALID_UPI_HANDLE',
+    )
 
     // Add unreferenced friend Esha
     const esha = await t.mutation(api.participants.addManualParticipant, {
@@ -235,7 +273,7 @@ describe('Convex auth, PIN lockout, claiming, UPI & participant guards', () => {
       t.action(api.participants.updateOwnUpiDetails, {
         code: host.code,
         sessionToken: charan.sessionToken,
-        upiHandle: 'charan@ybl',
+        upiId: 'charan@ybl',
       }),
       'PIN_REQUIRED',
     )
@@ -244,7 +282,7 @@ describe('Convex auth, PIN lockout, claiming, UPI & participant guards', () => {
         code: host.code,
         sessionToken: charan.sessionToken,
         pin: '9999',
-        upiHandle: 'charan@ybl',
+        upiId: 'charan@ybl',
       }),
       'INVALID_PIN',
     )
@@ -252,7 +290,7 @@ describe('Convex auth, PIN lockout, claiming, UPI & participant guards', () => {
       code: host.code,
       sessionToken: charan.sessionToken,
       pin: '4321',
-      upiHandle: 'charan@ybl',
+      upiId: 'charan@ybl',
     })
     expect(updatedUpi.participant.upiId).toBe('charan@ybl')
 
