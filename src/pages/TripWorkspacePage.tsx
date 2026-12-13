@@ -23,6 +23,23 @@ import type { WorkspaceExpense } from '@/lib/types'
 
 type WorkspaceTab = 'ledger' | 'settle'
 
+function WorkspaceSkeleton() {
+  return (
+    <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
+      <Skeleton className="h-14 w-full rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]" />
+      <Skeleton className="h-24 w-2/3 rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]" />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {[1, 2, 3, 4].map((i) => (
+          <Skeleton
+            key={i}
+            className="h-44 rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]"
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export default function TripWorkspacePage() {
   const { code: rawCode = '' } = useParams<{ code: string }>()
   const code = normalizeRoomKeyInput(rawCode)
@@ -127,20 +144,7 @@ export default function TripWorkspacePage() {
   }
 
   if (effectiveWorkspace === undefined) {
-    return (
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
-        <Skeleton className="h-14 w-full rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]" />
-        <Skeleton className="h-24 w-2/3 rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]" />
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {[1, 2, 3, 4].map((i) => (
-            <Skeleton
-              key={i}
-              className="h-44 rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]"
-            />
-          ))}
-        </div>
-      </div>
-    )
+    return <WorkspaceSkeleton />
   }
 
   if (effectiveWorkspace === null) {
@@ -171,20 +175,7 @@ export default function TripWorkspacePage() {
 
   if (!currentParticipant && !viewOnly) {
     if (trip.isDemo && !demoAutoEnterFailed && !explicitlyLoggedOut) {
-      return (
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
-          <Skeleton className="h-14 w-full rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]" />
-          <Skeleton className="h-24 w-2/3 rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]" />
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            {[1, 2, 3, 4].map((i) => (
-              <Skeleton
-                key={i}
-                className="h-44 rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]"
-              />
-            ))}
-          </div>
-        </div>
-      )
+      return <WorkspaceSkeleton />
     }
     return (
       <RoomEntryGate
