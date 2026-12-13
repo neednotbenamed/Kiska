@@ -13,13 +13,13 @@ import { ExpenseLedger } from '@/components/kiska/expenses/ExpenseLedger'
 import { RoomEntryGate } from '@/components/kiska/layout/RoomEntryGate'
 import { SwitchUserModal } from '@/components/kiska/layout/SwitchUserModal'
 import { WorkspaceHeader } from '@/components/kiska/layout/WorkspaceHeader'
+import { SlidingSegmentedControl } from '@/components/kiska/motion/SlidingSegmentedControl'
 import { ManageFriendsDrawer } from '@/components/kiska/participants/ManageFriendsDrawer'
 import { SettleUpPanel } from '@/components/kiska/settlements/SettleUpPanel'
 import { useRecentRooms } from '@/hooks/useRecentRooms'
 import { useRoomSession } from '@/hooks/useRoomSession'
 import { normalizeRoomKeyInput } from '@/lib/format'
 import type { WorkspaceExpense } from '@/lib/types'
-import { cn } from '@/lib/utils'
 
 type WorkspaceTab = 'ledger' | 'settle'
 
@@ -58,14 +58,14 @@ export default function TripWorkspacePage() {
     return (
       <main className="mx-auto flex min-h-[100dvh] max-w-xl flex-col justify-center px-4 py-12">
         <div className="rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-8">
-          <h1 className="font-serif text-2xl font-bold text-[#141413]">
-            Invalid Room Key
+          <h1 className="font-serif text-2xl font-semibold text-[#141413]">
+            Invalid room key
           </h1>
           <Link
             to="/"
-            className="mt-4 inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-[#141413]"
+            className="mt-4 inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-[#141413]"
           >
-            <ArrowLeft className="size-4" />
+            <ArrowLeft className="size-4" strokeWidth={1.5} />
             Back to Home
           </Link>
         </div>
@@ -94,18 +94,18 @@ export default function TripWorkspacePage() {
     return (
       <main className="mx-auto flex min-h-[100dvh] max-w-xl flex-col justify-center px-4 py-12">
         <div className="rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-8">
-          <p className="label-kicker">Room Not Found</p>
-          <h1 className="mt-2 font-serif text-3xl font-bold text-[#141413]">
-            No trip room matches &ldquo;{code}&rdquo;.
+          <p className="label-kicker">Room not found</p>
+          <h1 className="mt-2 font-serif text-3xl font-semibold text-[#141413]">
+            No trip room matches &ldquo;{code}&rdquo;
           </h1>
-          <p className="mt-2 text-sm text-[#141413]/75">
+          <p className="mt-2 text-sm text-ink-secondary">
             Double-check the 6-character code with your trip host or start a new room.
           </p>
           <Link
             to="/"
-            className="mt-6 inline-flex min-h-[44px] items-center gap-2 rounded-[8px] bg-[#141413] px-5 text-sm font-semibold text-[#FFFFFF]"
+            className="mt-6 inline-flex min-h-[44px] items-center gap-2 rounded-[8px] bg-[#141413] px-5 text-sm font-medium text-[#FFFFFF]"
           >
-            <ArrowLeft className="size-4" />
+            <ArrowLeft className="size-4" strokeWidth={1.5} />
             Return Home
           </Link>
         </div>
@@ -116,7 +116,6 @@ export default function TripWorkspacePage() {
   const { trip, participants, currentParticipant, expenses, settlements, dashboard } =
     workspace
 
-  // Show Room Entry Gate when unauthenticated and not explicitly in View-Only mode
   if (!currentParticipant && !viewOnly) {
     return (
       <RoomEntryGate
@@ -139,7 +138,7 @@ export default function TripWorkspacePage() {
     ) ?? null
 
   return (
-    <div className="min-h-[100dvh] bg-[#FAF9F6] pb-24 text-[#141413] md:pb-14">
+    <div className="min-h-[100dvh] bg-transparent pb-24 text-[#141413] md:pb-12">
       <WorkspaceHeader
         trip={trip}
         participants={participants}
@@ -157,12 +156,15 @@ export default function TripWorkspacePage() {
         }}
       />
 
-      <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 pt-8 sm:px-6">
+      <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 pt-6 sm:px-6 md:pt-8">
         <HeroKpiStrip
           totalTripSpendPaise={dashboard.totalTripSpendPaise}
           expenseCount={expenses.length}
           participantCount={participants.length}
           remainingTransfersCount={dashboard.simplifiedTransfers.length}
+          transfers={dashboard.simplifiedTransfers}
+          settlements={settlements}
+          currentParticipantId={currentParticipant?._id}
         />
 
         <FriendBalanceGrid
@@ -176,40 +178,22 @@ export default function TripWorkspacePage() {
 
         {/* Workspace Main Tabs: Expenses Ledger vs Settle Up */}
         <section className="flex flex-col gap-5">
-          <div
-            role="tablist"
-            aria-label="Workspace sections"
-            className="inline-flex w-fit items-center rounded-[8px] border border-[#E6E4DD] bg-[#F3F1EA] p-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'ledger'}
-              onClick={() => setActiveTab('ledger')}
-              className={cn(
-                'min-h-[44px] rounded-[6px] px-4 text-xs font-semibold transition-colors md:min-h-[36px]',
-                activeTab === 'ledger'
-                  ? 'border border-[#E6E4DD] bg-[#FFFFFF] text-[#141413]'
-                  : 'text-[#141413]/70 hover:text-[#141413]',
-              )}
-            >
-              Expenses Ledger
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'settle'}
-              onClick={() => setActiveTab('settle')}
-              className={cn(
-                'min-h-[44px] rounded-[6px] px-4 text-xs font-semibold transition-colors md:min-h-[36px]',
-                activeTab === 'settle'
-                  ? 'border border-[#E6E4DD] bg-[#FFFFFF] text-[#141413]'
-                  : 'text-[#141413]/70 hover:text-[#141413]',
-              )}
-            >
-              Settle Up ({dashboard.simplifiedTransfers.length})
-            </button>
-          </div>
+          <SlidingSegmentedControl
+            ariaLabel="Workspace sections"
+            roleMode="tablist"
+            indicatorTone="white"
+            className="w-fit"
+            buttonClassName="px-4"
+            value={activeTab}
+            onChange={setActiveTab}
+            options={[
+              { value: 'ledger', label: 'Expenses Ledger' },
+              {
+                value: 'settle',
+                label: `Settle Up (${String(dashboard.simplifiedTransfers.length)})`,
+              },
+            ]}
+          />
 
           {activeTab === 'ledger' ? (
             <ExpenseLedger
@@ -267,7 +251,9 @@ export default function TripWorkspacePage() {
         tripCode={trip.code}
         sessionToken={sessionToken}
         participants={participants}
-        currentParticipantId={currentParticipant?._id as Id<'participants'> | undefined}
+        currentParticipantId={
+          currentParticipant?._id as Id<'participants'> | undefined
+        }
         editingExpense={editingExpense}
       />
 

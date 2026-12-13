@@ -1,10 +1,12 @@
 export {
   assertPositivePaise,
   assertSafeInteger,
+  formatPaiseParts,
   formatPaiseToINR,
   MathValidationError,
   parsePercentToBps,
   parseRupeesToPaise,
+  type FormattedINRParts,
   type MathErrorCode,
 } from './money'
 export {
@@ -36,8 +38,10 @@ export {
   type TripBalancesResult,
 } from './balances'
 export {
+  computeSettlementProgress,
   simplifyDebts,
   type NetBalanceInput,
+  type SettlementProgressSummary,
   type SimplifiedTransfer,
 } from './simplify'
 export {

@@ -1,14 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation } from 'convex/react'
-import {
-  ChevronDown,
-  ChevronUp,
-  Pencil,
-  Receipt,
-  Trash2,
-  Users,
-  Utensils,
-} from 'lucide-react'
+import { ChevronDown, ChevronUp, Pencil, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatPaiseToINR } from '../../../../shared/math'
 import { api } from '../../../../convex/_generated/api'
@@ -23,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { ItemizedReceiptDetails } from '@/components/kiska/expenses/ItemizedReceiptDetails'
+import { SlidingSegmentedControl } from '@/components/kiska/motion/SlidingSegmentedControl'
 import { extractErrorMessage, formatShortDate } from '@/lib/format'
 import type { WorkspaceExpense, WorkspaceParticipant } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -60,6 +53,9 @@ export function ExpenseLedger({
     }
     return initial
   })
+  const [animatedRevealIds, setAnimatedRevealIds] = useState<
+    Record<string, boolean>
+  >({})
   const [confirmDelete, setConfirmDelete] = useState<WorkspaceExpense | null>(
     null,
   )
@@ -84,6 +80,7 @@ export function ExpenseLedger({
   }, [expenses, splitFilter, friendFilter])
 
   const toggleExpanded = (id: string) => {
+    setAnimatedRevealIds((prev) => ({ ...prev, [id]: true }))
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }))
   }
 
@@ -105,46 +102,29 @@ export function ExpenseLedger({
     }
   }
 
-  const splitTabs: Array<{ value: SplitFilter; label: string }> = [
-    { value: 'all', label: 'All' },
-    { value: 'equal', label: 'Equal' },
-    { value: 'subset', label: 'Subset' },
-    { value: 'itemized', label: 'Itemized' },
-  ]
-
   return (
     <section aria-label="Expenses ledger" className="flex flex-col gap-4">
       {/* Compact Filter Bar */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div
-          role="group"
-          aria-label="Filter expenses by split mode"
-          className="flex flex-wrap items-center gap-1.5"
-        >
-          {splitTabs.map((tab) => {
-            const active = splitFilter === tab.value
-            return (
-              <button
-                key={tab.value}
-                type="button"
-                onClick={() => setSplitFilter(tab.value)}
-                className={cn(
-                  'min-h-[44px] rounded-full border px-3.5 text-xs font-semibold transition-colors md:min-h-[36px]',
-                  active
-                    ? 'border-[#141413] bg-[#141413] text-[#FFFFFF]'
-                    : 'border-[#E6E4DD] bg-[#F3F1EA] text-[#141413]/75 hover:border-[#141413]/40 hover:text-[#141413]',
-                )}
-              >
-                {tab.label}
-              </button>
-            )
-          })}
-        </div>
+        <SlidingSegmentedControl
+          ariaLabel="Filter expenses by split mode"
+          roleMode="group"
+          indicatorTone="charcoal"
+          className="w-fit"
+          value={splitFilter}
+          onChange={setSplitFilter}
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'equal', label: 'Equal' },
+            { value: 'subset', label: 'Subset' },
+            { value: 'itemized', label: 'Itemized' },
+          ]}
+        />
 
         <div className="flex items-center gap-2">
           <label
             htmlFor="ledger-friend-filter"
-            className="text-xs font-semibold text-[#141413]/60"
+            className="text-xs font-medium text-ink-muted"
           >
             Friend:
           </label>
@@ -152,7 +132,7 @@ export function ExpenseLedger({
             id="ledger-friend-filter"
             value={friendFilter}
             onChange={(e) => setFriendFilter(e.target.value)}
-            className="h-11 rounded-[8px] border border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] md:h-9"
+            className="h-11 rounded-[8px] border border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-medium text-[#141413] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] md:h-9"
           >
             <option value="all">All friends</option>
             {participants.map((p) => (
@@ -170,14 +150,14 @@ export function ExpenseLedger({
           <p className="font-serif text-xl font-semibold text-[#141413]">
             No expenses logged yet
           </p>
-          <p className="mx-auto mt-1.5 max-w-[45ch] text-sm text-[#141413]/65">
+          <p className="mx-auto mt-2 max-w-[45ch] text-sm text-ink-secondary">
             Add your first meal, shared cab, or itemized restaurant bill to compute balances.
           </p>
           {canEdit && (
             <Button
               type="button"
               onClick={onOpenAddExpense}
-              className="mt-5 min-h-[44px] rounded-[8px] bg-[#141413] px-5 text-sm font-semibold text-[#FFFFFF]"
+              className="mt-5 min-h-[44px] rounded-[8px] bg-[#141413] px-5 text-sm font-medium text-[#FFFFFF]"
             >
               Add First Expense
             </Button>
@@ -185,8 +165,8 @@ export function ExpenseLedger({
         </div>
       ) : filteredExpenses.length === 0 ? (
         <div className="rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] px-6 py-10 text-center">
-          <p className="text-sm text-[#141413]/70">
-            No expenses match the selected filters.
+          <p className="text-sm text-ink-secondary">
+            No expenses match the selected filters
           </p>
         </div>
       ) : (
@@ -221,62 +201,50 @@ export function ExpenseLedger({
                 className="px-4 py-4 sm:px-6 sm:py-5"
               >
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                  <div className="flex items-start gap-3.5">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-[8px] border border-[#E6E4DD] bg-[#F3F1EA] text-[#141413]">
-                      {isItemized ? (
-                        <Receipt className="size-4" />
-                      ) : expense.splitMode === 'subset' ? (
-                        <Users className="size-4" />
-                      ) : (
-                        <Utensils className="size-4" />
-                      )}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-serif text-lg font-semibold text-[#141413]">
+                        {expense.title}
+                      </h3>
+                      <span
+                        className={cn(
+                          'rounded-[6px] px-2 py-0.5 text-xs font-medium',
+                          isItemized && expense.totalTaxPaise > 0
+                            ? 'bg-[#FEF3C7] text-[#B45309]'
+                            : 'border border-[#E6E4DD] bg-[#F3F1EA] text-ink-secondary',
+                        )}
+                      >
+                        {splitLabel}
+                      </span>
                     </div>
 
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-serif text-lg font-semibold text-[#141413]">
-                          {expense.title}
-                        </h3>
-                        <span
-                          className={cn(
-                            'rounded-[6px] px-2 py-0.5 text-[11px] font-semibold',
-                            isItemized && expense.totalTaxPaise > 0
-                              ? 'bg-[#FEF3C7] text-[#B45309]'
-                              : 'border border-[#E6E4DD] bg-[#F3F1EA] text-[#141413]/80',
-                          )}
-                        >
-                          {splitLabel}
-                        </span>
-                      </div>
-
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#141413]/65">
-                        <span className="tabular-nums">
-                          {formatShortDate(expense.expenseDate)}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          Paid by{' '}
-                          <strong className="font-semibold text-[#141413]">
-                            {payerName}
-                          </strong>
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>Logged by {loggerName}</span>
-                      </div>
-
-                      <p className="mt-1 text-xs text-[#141413]/60">
-                        Split: {participantSummary}
-                      </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+                      <span className="tabular-nums">
+                        {formatShortDate(expense.expenseDate)}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        Paid by{' '}
+                        <strong className="font-semibold text-[#141413]">
+                          {payerName}
+                        </strong>
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>Logged by {loggerName}</span>
                     </div>
+
+                    <p className="mt-1 text-xs text-ink-muted">
+                      Split: {participantSummary}
+                    </p>
                   </div>
 
                   <div className="flex items-center justify-between gap-3 sm:justify-end">
                     <div className="text-left sm:text-right">
-                      <p className="font-serif text-lg font-bold text-[#141413] tabular-nums">
+                      <p className="font-serif text-lg font-semibold text-[#141413] tabular-nums">
                         {formatPaiseToINR(expense.totalPaise)}
                       </p>
                       {isItemized && expense.totalTaxPaise > 0 && (
-                        <p className="text-[11px] font-semibold text-[#B45309] tabular-nums">
+                        <p className="text-xs font-medium text-[#B45309] tabular-nums">
                           incl. {formatPaiseToINR(expense.totalTaxPaise)} GST
                         </p>
                       )}
@@ -293,12 +261,12 @@ export function ExpenseLedger({
                               : `Expand ${expense.title} receipt`
                           }
                           onClick={() => toggleExpanded(expense._id)}
-                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] border border-[#E6E4DD] bg-[#FAF9F6] text-[#141413] hover:bg-[#F3F1EA]"
+                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] border border-[#E6E4DD] bg-[#FAF9F6] text-[#141413] transition-colors hover:bg-[#F3F1EA] md:min-h-[36px] md:min-w-[36px]"
                         >
                           {isExpanded ? (
-                            <ChevronUp className="size-4" />
+                            <ChevronUp className="size-4" strokeWidth={1.5} />
                           ) : (
-                            <ChevronDown className="size-4" />
+                            <ChevronDown className="size-4" strokeWidth={1.5} />
                           )}
                         </button>
                       )}
@@ -309,17 +277,17 @@ export function ExpenseLedger({
                             type="button"
                             aria-label={`Edit ${expense.title}`}
                             onClick={() => onEditExpense(expense)}
-                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] text-[#141413]/60 hover:bg-[#F3F1EA] hover:text-[#141413]"
+                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] text-ink-muted transition-colors hover:bg-[#F3F1EA] hover:text-[#141413] md:min-h-[36px] md:min-w-[36px]"
                           >
-                            <Pencil className="size-4" />
+                            <Pencil className="size-4" strokeWidth={1.5} />
                           </button>
                           <button
                             type="button"
                             aria-label={`Delete ${expense.title}`}
                             onClick={() => setConfirmDelete(expense)}
-                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] text-[#141413]/60 hover:bg-[#FDF1EE] hover:text-[#C2412D]"
+                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] text-ink-muted transition-colors hover:bg-[#FDF1EE] hover:text-[#C2412D] md:min-h-[36px] md:min-w-[36px]"
                           >
-                            <Trash2 className="size-4" />
+                            <Trash2 className="size-4" strokeWidth={1.5} />
                           </button>
                         </>
                       )}
@@ -331,6 +299,7 @@ export function ExpenseLedger({
                   <ItemizedReceiptDetails
                     expense={expense}
                     participants={participants}
+                    animateReveal={Boolean(animatedRevealIds[expense._id])}
                   />
                 )}
               </article>
@@ -349,9 +318,9 @@ export function ExpenseLedger({
         <DialogContent className="rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-6 shadow-none ring-0 sm:max-w-sm">
           <DialogHeader>
             <DialogTitle className="font-serif text-xl font-semibold text-[#141413]">
-              Delete Expense?
+              Delete expense?
             </DialogTitle>
-            <DialogDescription className="text-sm text-[#141413]/70">
+            <DialogDescription className="text-sm text-ink-secondary">
               Remove{' '}
               <strong className="font-semibold text-[#141413]">
                 {confirmDelete?.title}
