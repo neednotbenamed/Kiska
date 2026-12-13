@@ -25,7 +25,7 @@ export function HeroKpiStrip({
         <span className="label-kicker">TOTAL TRIP COST</span>
         <div
           data-testid="hero-total-spend"
-          className="font-serif text-4xl font-bold leading-none tracking-tight text-[#141413] tabular-nums sm:text-5xl"
+          className="font-serif text-3xl font-bold leading-none tracking-tight text-[#141413] tabular-nums sm:text-5xl"
         >
           {formatPaiseToINR(totalTripSpendPaise)}
         </div>

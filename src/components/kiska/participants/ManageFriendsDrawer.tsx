@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useAction, useMutation } from 'convex/react'
 import { KeyRound, RotateCcw, Trash2, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
-import { classifyUpiHandle } from '../../../../shared/math'
+import { classifyUpiHandle, extractVpaFromUpiUri } from '../../../../shared/math'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import { Button } from '@/components/ui/button'
@@ -320,8 +320,10 @@ function ManageFriendsInner({
                 <Input
                   id="manual-friend-upi"
                   value={newUpi}
-                  onChange={(e) => setNewUpi(e.target.value)}
-                  placeholder="9876543210 or name@okicici"
+                  onChange={(e) =>
+                    setNewUpi(extractVpaFromUpiUri(e.target.value))
+                  }
+                  placeholder="9876543210 or name@kotak"
                   className="h-10 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF]"
                 />
               </div>
@@ -330,7 +332,7 @@ function ManageFriendsInner({
             <UpiFieldHint preview={newUpiPreview} onSelect={setNewUpi} />
 
             {addError && (
-              <p role="alert" className="text-xs font-medium text-[#C2412D]">
+              <p role="alert" className="text-xs font-semibold text-[#C2412D]">
                 {addError}
               </p>
             )}
@@ -370,8 +372,8 @@ function ManageFriendsInner({
               <Input
                 id="my-upi-input"
                 value={myUpi}
-                onChange={(e) => setMyUpi(e.target.value)}
-                placeholder="name@okicici or 9876543210"
+                onChange={(e) => setMyUpi(extractVpaFromUpiUri(e.target.value))}
+                placeholder="name@okicici, name@kotak, or 9876543210"
                 className="h-10 rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6]"
               />
               <UpiFieldHint preview={myUpiPreview} onSelect={setMyUpi} />
@@ -398,7 +400,7 @@ function ManageFriendsInner({
             )}
 
             {upiError && (
-              <p role="alert" className="text-xs font-medium text-[#C2412D]">
+              <p role="alert" className="text-xs font-semibold text-[#C2412D]">
                 {upiError}
               </p>
             )}

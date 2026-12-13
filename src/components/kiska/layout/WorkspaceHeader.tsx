@@ -189,26 +189,26 @@ export function WorkspaceHeader({
           </div>
 
           {/* Right: Active User, Friends, Add Expense */}
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 lg:shrink-0">
             <button
               type="button"
               onClick={onOpenSwitchUser}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-[8px] border border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413] transition-colors hover:bg-[#F3F1EA] lg:min-h-[38px]"
+              className="inline-flex min-h-[44px] min-w-0 max-w-full items-center gap-2 rounded-[8px] border border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413] transition-colors hover:bg-[#F3F1EA] lg:min-h-[38px]"
             >
               <span
-                className="size-2 rounded-full"
+                className="size-2 shrink-0 rounded-full"
                 style={{
                   backgroundColor:
                     currentParticipant?.avatarColor ?? 'rgba(20,20,19,0.4)',
                 }}
                 aria-hidden="true"
               />
-              <span>
+              <span className="truncate">
                 {currentParticipant
                   ? `${currentParticipant.name} · Switch`
                   : 'View Only · Sign In'}
               </span>
-              <ArrowLeftRight className="size-3.5 text-[#141413]/60" />
+              <ArrowLeftRight className="size-3.5 shrink-0 text-[#141413]/60" />
             </button>
 
             <Button

@@ -65,7 +65,7 @@ export function FriendBalanceGrid({
               data-testid={`friend-card-${participant.name.toLowerCase()}`}
               onClick={() => onSelectParticipant(participant._id)}
               className={cn(
-                'group flex h-full flex-col justify-between gap-3 rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-3.5 text-left transition-colors hover:border-[#141413]/40 sm:gap-4 sm:p-5',
+                'group flex h-full min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-3.5 text-left transition-colors hover:border-[#141413]/40 sm:gap-4 sm:p-5',
                 isYou && 'border-t-2 border-t-[#141413]',
               )}
             >
@@ -110,7 +110,7 @@ export function FriendBalanceGrid({
 
                 <div
                   className={cn(
-                    'font-serif text-xl font-bold tracking-tight tabular-nums sm:text-2xl',
+                    'truncate font-serif text-lg font-bold tracking-tight tabular-nums sm:text-2xl',
                     netColorClass,
                   )}
                 >
@@ -118,19 +118,19 @@ export function FriendBalanceGrid({
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 border-t border-[#E6E4DD] pt-2.5">
-                  <div className="flex flex-col">
+                  <div className="flex min-w-0 flex-col">
                     <span className="text-[11px] font-semibold text-[#141413]/60">
                       Paid
                     </span>
-                    <span className="text-xs font-semibold text-[#141413] tabular-nums sm:text-sm">
+                    <span className="truncate text-[11px] font-semibold text-[#141413] tabular-nums sm:text-sm">
                       {formatPaiseToINR(paidPaise)}
                     </span>
                   </div>
-                  <div className="flex flex-col">
+                  <div className="flex min-w-0 flex-col">
                     <span className="text-[11px] font-semibold text-[#141413]/60">
                       Share
                     </span>
-                    <span className="text-xs font-semibold text-[#141413] tabular-nums sm:text-sm">
+                    <span className="truncate text-[11px] font-semibold text-[#141413] tabular-nums sm:text-sm">
                       {formatPaiseToINR(sharePaise)}
                     </span>
                   </div>

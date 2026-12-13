@@ -10,7 +10,11 @@ import {
   Users,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { classifyUpiHandle, formatPaiseToINR } from '../../shared/math'
+import {
+  classifyUpiHandle,
+  extractVpaFromUpiUri,
+  formatPaiseToINR,
+} from '../../shared/math'
 import { api } from '../../convex/_generated/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -214,8 +218,10 @@ export default function HomePage() {
                   <Input
                     id="create-host-upi"
                     value={upiInput}
-                    onChange={(e) => setUpiInput(e.target.value)}
-                    placeholder="aarav@okaxis or 9876543210"
+                    onChange={(e) =>
+                      setUpiInput(extractVpaFromUpiUri(e.target.value))
+                    }
+                    placeholder="aarav@okaxis, naksh@kotak, or 9876543210"
                     className="h-11 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] text-base"
                   />
                   <UpiFieldHint preview={upiPreview} onSelect={setUpiInput} />
@@ -225,7 +231,7 @@ export default function HomePage() {
 
             <div className="flex flex-col gap-3">
               {createError && (
-                <p role="alert" className="text-sm font-medium text-[#C2412D]">
+                <p role="alert" className="text-sm font-semibold text-[#C2412D]">
                   {createError}
                 </p>
               )}
@@ -278,7 +284,7 @@ export default function HomePage() {
 
             <div className="flex flex-col gap-3">
               {joinError && (
-                <p role="alert" className="text-sm font-medium text-[#C2412D]">
+                <p role="alert" className="text-sm font-semibold text-[#C2412D]">
                   {joinError}
                 </p>
               )}
