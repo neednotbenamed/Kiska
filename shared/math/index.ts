@@ -43,12 +43,18 @@ export {
 export {
   buildUpiPaymentLinks,
   classifyUpiHandle,
+  detectUpiProvider,
+  extractVpaFromUpiUri,
   resolvePayeeVpa,
   resolveUpiNumberToVpa,
   UPI_EXTENSIONS,
+  UPI_HANDLE_DIRECTORY,
   type BuildUpiPaymentLinksParams,
   type ResolvedPayeeVpa,
+  type UpiDirectoryEntry,
   type UpiExtension,
   type UpiHandleClassification,
   type UpiPaymentLinks,
+  type UpiProviderCategory,
+  type UpiProviderMatch,
 } from './upi'

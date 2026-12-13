@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useAction, useMutation } from 'convex/react'
 import { Eye, KeyRound, UserCheck, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
-import { classifyUpiHandle } from '../../../../shared/math'
+import { classifyUpiHandle, extractVpaFromUpiUri } from '../../../../shared/math'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import { Button } from '@/components/ui/button'
@@ -323,8 +323,10 @@ export function RoomEntryGate({
                     <Input
                       id="gate-upi"
                       value={upiInput}
-                      onChange={(e) => setUpiInput(e.target.value)}
-                      placeholder="name@okicici or 9876543210"
+                      onChange={(e) =>
+                        setUpiInput(extractVpaFromUpiUri(e.target.value))
+                      }
+                      placeholder="name@okicici, name@kotak, or 9876543210"
                       className="h-11 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF]"
                     />
                     <UpiFieldHint preview={upiPreview} onSelect={setUpiInput} />
@@ -352,7 +354,7 @@ export function RoomEntryGate({
                 </div>
 
                 {error && (
-                  <p role="alert" className="text-sm font-medium text-[#C2412D]">
+                  <p role="alert" className="text-sm font-semibold text-[#C2412D]">
                     {error}
                   </p>
                 )}

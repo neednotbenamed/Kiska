@@ -346,4 +346,107 @@ describe('Convex expenses, settlements, and Arunachal demo seeder', () => {
       },
     ])
   })
+
+  it('normalizes pasted upi:// links and stress-tests 12-friend 15-item GST + ₹9,99,999.99 ledger invariants', async () => {
+    const t = createBackendTest()
+
+    const host = await t.mutation(api.trips.createTrip, {
+      name: 'Spiti 12-Friend Expedition',
+      hostName: 'Shubam Basavaraj Rachappanavar',
+      pin: '1234',
+      upiHandle: 'upi://pay?pa=naksh@kotak&pn=Naksh&cu=INR',
+    })
+
+    const addedIds = [host.participantId]
+    for (let i = 2; i <= 12; i += 1) {
+      const friend = await t.mutation(api.participants.addManualParticipant, {
+        code: host.code,
+        sessionToken: host.sessionToken,
+        name: `Traveler ${String(i)}`,
+        upiHandle: i % 2 === 0 ? `98765432${String(10 + i).slice(-2)}` : `t${String(i)}@oksbi`,
+      })
+      addedIds.push(friend.participant._id)
+    }
+
+    const wsInitial = await t.query(api.trips.getTripWorkspace, {
+      code: host.code,
+      sessionToken: host.sessionToken,
+    })
+    expect(wsInitial!.participants).toHaveLength(12)
+    expect(wsInitial!.participants[0]?.upiId).toBe('naksh@kotak')
+
+    // 15 mixed-GST dish bill with proportional surcharge
+    const gstBpsPool = [0, 250, 500, 1200, 1800, 2800]
+    const items = Array.from({ length: 15 }, (_, idx) => ({
+      name: `Dish ${String(idx + 1)}`,
+      basePaise: 10000 + idx * 1333,
+      gstBps: gstBpsPool[idx % gstBpsPool.length]!,
+      assignedParticipantIds: addedIds.slice(0, (idx % 12) + 1),
+    }))
+
+    await t.mutation(api.expenses.createExpense, {
+      code: host.code,
+      sessionToken: host.sessionToken,
+      title: 'Grand Feast (15 items)',
+      paidById: host.participantId,
+      splitMode: 'itemized',
+      expenseDate: '2026-12-12',
+      adjustmentPaise: 25050,
+      items,
+    })
+
+    // High-value ₹9,99,999.99 equal bill paid by friend #2
+    const megaExp = await t.mutation(api.expenses.createExpense, {
+      code: host.code,
+      sessionToken: host.sessionToken,
+      title: 'Charter Flight',
+      paidById: addedIds[1]!,
+      splitMode: 'equal',
+      expenseDate: '2026-12-12',
+      amountPaise: 99999999,
+    })
+
+    const wsMid = await t.query(api.trips.getTripWorkspace, {
+      code: host.code,
+      sessionToken: host.sessionToken,
+    })
+    const sumNetMid = wsMid!.dashboard.balances.reduce(
+      (acc, b) => acc + b.netPaise,
+      0,
+    )
+    expect(sumNetMid).toBe(0)
+    expect(wsMid!.dashboard.simplifiedTransfers.length).toBeLessThanOrEqual(11)
+
+    // Partial repayment on first transfer
+    const firstTransfer = wsMid!.dashboard.simplifiedTransfers[0]!
+    const partialAmount = Math.floor(firstTransfer.amountPaise / 2)
+    await t.mutation(api.settlements.recordSettlement, {
+      code: host.code,
+      sessionToken: host.sessionToken,
+      fromParticipantId: firstTransfer.fromParticipantId,
+      toParticipantId: firstTransfer.toParticipantId,
+      amountPaise: partialAmount,
+      note: 'Kotak NEFT',
+    })
+
+    // Retroactive downward edit of Charter Flight to ₹1,200.00 preserves sum(net) === 0
+    await t.mutation(api.expenses.updateExpense, {
+      code: host.code,
+      sessionToken: host.sessionToken,
+      expenseId: megaExp.expenseId,
+      title: 'Charter Flight (refunded)',
+      paidById: addedIds[1]!,
+      splitMode: 'equal',
+      expenseDate: '2026-12-12',
+      amountPaise: 120000,
+    })
+
+    const wsFinal = await t.query(api.trips.getTripWorkspace, {
+      code: host.code,
+      sessionToken: host.sessionToken,
+    })
+    expect(
+      wsFinal!.dashboard.balances.reduce((acc, b) => acc + b.netPaise, 0),
+    ).toBe(0)
+  })
 })

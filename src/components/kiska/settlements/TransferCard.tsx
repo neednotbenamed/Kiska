@@ -27,14 +27,20 @@ function getTransferSubtitle(
   const resolved = recipient ? resolvePayeeVpa(recipient) : null
   if (role === 'receive') {
     if (!resolved) return 'Add your UPI ID in Friends to display a receive QR'
-    return resolved.source === 'upi_number'
-      ? `Receive via ${resolved.vpa} (from ${resolved.rawNumber})`
+    if (resolved.source === 'upi_number') {
+      return `Receive via ${resolved.vpa} (from ${resolved.rawNumber})`
+    }
+    return resolved.provider
+      ? `Receive via ${resolved.vpa} · ${resolved.provider.label}`
       : `Receive via ${resolved.vpa}`
   }
 
   if (!resolved) return 'No UPI details saved yet'
-  return resolved.source === 'upi_number'
-    ? `UPI QR: ${resolved.vpa} (from ${resolved.rawNumber})`
+  if (resolved.source === 'upi_number') {
+    return `UPI QR: ${resolved.vpa} (from ${resolved.rawNumber})`
+  }
+  return resolved.provider
+    ? `UPI ID: ${resolved.vpa} · ${resolved.provider.label}`
     : `UPI ID: ${resolved.vpa}`
 }
 

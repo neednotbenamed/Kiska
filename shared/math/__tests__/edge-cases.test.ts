@@ -6,6 +6,8 @@ import {
   calculateItemTaxPaise,
   classifyUpiHandle,
   computeTripBalances,
+  detectUpiProvider,
+  extractVpaFromUpiUri,
   formatPaiseToINR,
   MathValidationError,
   parsePercentToBps,
@@ -15,6 +17,7 @@ import {
   simplifyDebts,
   splitAmountPaise,
   UPI_EXTENSIONS,
+  UPI_HANDLE_DIRECTORY,
   type BalanceExpenseInput,
   type BalanceParticipantInput,
   type BalanceSettlementInput,
@@ -331,14 +334,15 @@ describe('UPI handle classification and URI builder', () => {
     })
 
     expect(links.universalUri).toBe(
-      'upi://pay?pa=charan%40okicici&pn=Charan%20Kumar&cu=INR',
+      'upi://pay?pa=charan@okicici&pn=Charan%20Kumar&cu=INR',
     )
     expect(links.fixedAmountUri).toMatch(
-      /^upi:\/\/pay\?pa=charan%40okicici&pn=Charan%20Kumar&am=498\.00&cu=INR&tn=/,
+      /^upi:\/\/pay\?pa=charan@okicici&pn=Charan%20Kumar&am=498\.00&cu=INR&tn=/,
     )
 
-    // Strictly no forbidden merchant parameters or + space encoding
+    // Strictly preserve literal '@', no %40, no forbidden merchant parameters or + space encoding
     for (const uri of [links.universalUri, links.fixedAmountUri]) {
+      expect(uri).not.toContain('%40')
       expect(uri).not.toContain('+')
       expect(uri).not.toMatch(/[?&](mc|tr|orgid|mode)=/)
     }
@@ -348,42 +352,100 @@ describe('UPI handle classification and URI builder', () => {
     expect(decodeURIComponent(tnEncoded).length).toBeLessThanOrEqual(50)
   })
 
-  it('resolves saved UPI IDs verbatim and maps 8-10 digit UPI numbers to @upi / custom extensions with clean P2P URIs', () => {
-    expect(UPI_EXTENSIONS).toEqual([
-      'upi',
-      'ybl',
-      'oksbi',
-      'okaxis',
-      'okicici',
-      'okhdfcbank',
-      'ibl',
-      'ptyes',
-    ])
+  it('preserves literal @ for naksh@kotak, extracts pasted upi:// links, and recognizes 35+ Indian UPI apps and banks', () => {
+    expect(UPI_HANDLE_DIRECTORY.length).toBeGreaterThanOrEqual(35)
 
+    // Pasted upi://pay?pa=... links extract and validate clean VPA
+    expect(classifyUpiHandle('upi://pay?pa=naksh@kotak&pn=Naksh&cu=INR')).toEqual({
+      kind: 'vpa',
+      normalized: 'naksh@kotak',
+    })
+    expect(
+      classifyUpiHandle('upi://pay?pa=Naksh%40OKSBI&pn=Naksh&am=498.00'),
+    ).toEqual({
+      kind: 'vpa',
+      normalized: 'naksh@oksbi',
+    })
+    expect(
+      extractVpaFromUpiUri('upi://pay?pa=naksh@kotak&pn=Naksh&cu=INR'),
+    ).toBe('naksh@kotak')
+    expect(extractVpaFromUpiUri('9876543210')).toBe('9876543210')
+
+    // Literal '@' in pa= for both universalUri and fixedAmountUri
+    const kotakLinks = buildUpiPaymentLinks({
+      vpa: 'naksh@kotak',
+      payeeName: 'Naksh',
+      amountPaise: 49800,
+      note: 'Kiska Settlement',
+    })
+    expect(kotakLinks.universalUri).toBe(
+      'upi://pay?pa=naksh@kotak&pn=Naksh&cu=INR',
+    )
+    expect(kotakLinks.fixedAmountUri).toBe(
+      'upi://pay?pa=naksh@kotak&pn=Naksh&am=498.00&cu=INR&tn=Kiska%20Settlement',
+    )
+    expect(kotakLinks.universalUri.includes('pa=naksh@kotak')).toBe(true)
+    expect(kotakLinks.universalUri.includes('%40')).toBe(false)
+    expect(kotakLinks.fixedAmountUri.includes('%40')).toBe(false)
+
+    // Provider recognition across banks & apps + graceful custom handle fallback
+    expect(detectUpiProvider('naksh@kotak')).toEqual({
+      handle: 'kotak',
+      label: 'Kotak Mahindra Bank',
+      category: 'bank',
+    })
+    expect(detectUpiProvider('diya@ybl')?.label).toBe('PhonePe (Yes Bank)')
+    expect(detectUpiProvider('charan@oksbi')?.label).toBe('Google Pay (SBI)')
+    expect(detectUpiProvider('arun@sbi')?.label).toBe('State Bank of India')
+    expect(detectUpiProvider('meera@hdfcbank')?.label).toBe('HDFC Bank')
+    expect(detectUpiProvider('kiran@fam')?.label).toBe('FamApp')
+    expect(detectUpiProvider('user@custombank')).toBeNull()
+    expect(classifyUpiHandle('user@custombank')).toEqual({
+      kind: 'vpa',
+      normalized: 'user@custombank',
+    })
+  })
+
+  it('resolves saved UPI IDs verbatim and maps 8-10 digit UPI numbers to @ybl / custom extensions with clean P2P URIs', () => {
     // Full VPA is preserved verbatim with zero extension override
     expect(resolvePayeeVpa({ upiId: 'Charan@OKSBI' }, 'ybl')).toEqual({
       vpa: 'charan@oksbi',
       source: 'upi_id',
+      provider: {
+        handle: 'oksbi',
+        label: 'Google Pay (SBI)',
+        category: 'app',
+      },
     })
 
-    // Bare 10-digit UPI number defaults to @upi and supports custom extensions
+    // Bare 10-digit UPI number defaults to @ybl and supports custom extensions
     expect(resolvePayeeVpa({ upiNumber: '9923040866' })).toEqual({
-      vpa: '9923040866@upi',
-      source: 'upi_number',
-      rawNumber: '9923040866',
-    })
-    expect(resolvePayeeVpa({ upiNumber: '+91 99230 40866' }, 'ybl')).toEqual({
       vpa: '9923040866@ybl',
       source: 'upi_number',
       rawNumber: '9923040866',
+      provider: {
+        handle: 'ybl',
+        label: 'PhonePe (Yes Bank)',
+        category: 'app',
+      },
+    })
+    expect(resolvePayeeVpa({ upiNumber: '+91 99230 40866' }, 'kotak')).toEqual({
+      vpa: '9923040866@kotak',
+      source: 'upi_number',
+      rawNumber: '9923040866',
+      provider: {
+        handle: 'kotak',
+        label: 'Kotak Mahindra Bank',
+        category: 'bank',
+      },
     })
     expect(resolvePayeeVpa({})).toBeNull()
 
-    expect(resolveUpiNumberToVpa('+91 98765 43210')).toBe('9876543210@upi')
-    expect(resolveUpiNumberToVpa('9876543210', 'ybl')).toBe('9876543210@ybl')
+    expect(resolveUpiNumberToVpa('+91 98765 43210')).toBe('9876543210@ybl')
+    expect(resolveUpiNumberToVpa('9876543210', 'kotak')).toBe('9876543210@kotak')
     expect(resolveUpiNumberToVpa('12345678', '@OKSBI')).toBe('12345678@oksbi')
 
-    expect(() => resolveUpiNumberToVpa('charan@okicici', 'upi')).toThrow()
+    expect(() => resolveUpiNumberToVpa('charan@okicici', 'ybl')).toThrow()
     expect(() => resolveUpiNumberToVpa('9876543210', 'bad!')).toThrow()
 
     for (const extension of UPI_EXTENSIONS) {
@@ -396,13 +458,124 @@ describe('UPI handle classification and URI builder', () => {
       })
       expect(links.payeeAddress).toBe(`9923040866@${extension}`)
       expect(links.universalUri).toBe(
-        `upi://pay?pa=9923040866%40${extension}&pn=Diya&cu=INR`,
+        `upi://pay?pa=9923040866@${extension}&pn=Diya&cu=INR`,
       )
       expect(links.fixedAmountUri).toBe(
-        `upi://pay?pa=9923040866%40${extension}&pn=Diya&am=412.00&cu=INR&tn=Kiska%20Settlement`,
+        `upi://pay?pa=9923040866@${extension}&pn=Diya&am=412.00&cu=INR&tn=Kiska%20Settlement`,
       )
+      expect(links.universalUri).not.toContain('%40')
+      expect(links.fixedAmountUri).not.toContain('%40')
       expect(links.universalUri).not.toMatch(/[?&](mc|tr|orgid|mode|am)=/)
       expect(links.fixedAmountUri).not.toMatch(/[?&](mc|tr|orgid|mode)=/)
+    }
+  })
+
+  it('stress-tests 12-friend trip with 15 mixed-GST items, surcharge/discount, ₹9,99,999.99 bill, repayments, and downward edit', () => {
+    const friends: BalanceParticipantInput[] = Array.from(
+      { length: 12 },
+      (_, idx) => ({
+        id: `p${String(idx + 1)}`,
+        name: `Friend ${String(idx + 1)}`,
+      }),
+    )
+    const allIds = friends.map((f) => f.id)
+    const gstRates = [0, 2.5, 5, 12, 18, 28]
+
+    const items = Array.from({ length: 15 }, (_, idx) => {
+      const subsetCount = (idx % 12) + 1
+      return {
+        id: `dish-${String(idx + 1)}`,
+        name: `Dish ${String(idx + 1)}`,
+        basePaise: 12345 + idx * 1777,
+        gstBps: parsePercentToBps(gstRates[idx % gstRates.length]!),
+        participantIds: allIds.slice(0, subsetCount),
+      }
+    })
+
+    // Bill 1: 15 mixed-GST dishes + ₹500.05 proportional surcharge
+    // Bill 2: ₹9,99,999.99 high-value equal bill
+    // Bill 3: Over-discounted itemized bill testing negative-share clamp
+    const initialExpenses: BalanceExpenseInput[] = [
+      {
+        id: 'stress-15-item',
+        title: 'Mega Banquet',
+        splitType: 'itemized',
+        payerId: 'p1',
+        items,
+        extraChargePaise: parseRupeesToPaise('500.05'),
+      },
+      {
+        id: 'stress-huge',
+        title: 'Helicopter Charter',
+        splitType: 'equal',
+        payerId: 'p2',
+        totalPaise: parseRupeesToPaise('999999.99'),
+      },
+      {
+        id: 'stress-discount',
+        title: 'Cafe Coupon Clamp',
+        splitType: 'itemized',
+        payerId: 'p3',
+        items: [
+          {
+            id: 'coffee',
+            name: 'Coffee',
+            basePaise: 10000,
+            gstBps: 500,
+            participantIds: ['p1', 'p2', 'p3'],
+          },
+        ],
+        extraChargePaise: -20000, // exceeds 10500 subtotal+tax; clamps to 1 paise grand total
+      },
+    ]
+
+    const res1 = computeTripBalances(friends, initialExpenses)
+    const sumNet1 = res1.balances.reduce((acc, b) => acc + b.netPaise, 0)
+    expect(sumNet1).toBe(0)
+    for (const b of res1.balances) {
+      expect(b.actualSharePaise).toBeGreaterThanOrEqual(0)
+    }
+
+    const plan1 = simplifyDebts(res1.balances)
+    expect(plan1.length).toBeLessThanOrEqual(11)
+
+    // Apply partial repayments (50% of first two transfers)
+    const partialSettlements: BalanceSettlementInput[] = plan1
+      .slice(0, 2)
+      .map((t, idx) => ({
+        id: `settle-${String(idx)}`,
+        fromParticipantId: t.fromParticipantId,
+        toParticipantId: t.toParticipantId,
+        amountPaise: Math.floor(t.amountPaise / 2),
+      }))
+
+    const res2 = computeTripBalances(friends, initialExpenses, partialSettlements)
+    expect(res2.totalTripSpendPaise).toBe(res1.totalTripSpendPaise)
+    expect(res2.balances.reduce((acc, b) => acc + b.netPaise, 0)).toBe(0)
+
+    // Retroactive downward edit on Helicopter Charter from ₹9,99,999.99 down to ₹120.00
+    const editedExpenses: BalanceExpenseInput[] = [
+      initialExpenses[0]!,
+      {
+        id: 'stress-huge',
+        title: 'Helicopter Charter (adjusted)',
+        splitType: 'equal',
+        payerId: 'p2',
+        totalPaise: parseRupeesToPaise('120.00'),
+      },
+      initialExpenses[2]!,
+    ]
+
+    const res3 = computeTripBalances(friends, editedExpenses, partialSettlements)
+    expect(res3.balances.reduce((acc, b) => acc + b.netPaise, 0)).toBe(0)
+
+    const fullSettlePlan = simplifyDebts(res3.balances)
+    const settled = computeTripBalances(friends, editedExpenses, [
+      ...partialSettlements,
+      ...fullSettlePlan,
+    ])
+    for (const b of settled.balances) {
+      expect(b.netPaise).toBe(0)
     }
   })
 })
