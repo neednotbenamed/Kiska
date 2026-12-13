@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ResponsiveSheet } from '@/components/kiska/ResponsiveSheet'
-import { UpiHandleChips } from '@/components/kiska/UpiHandleChips'
+import { UpiFieldHint } from '@/components/kiska/UpiFieldHint'
 import { extractErrorMessage } from '@/lib/format'
 import type { WorkspaceParticipant, WorkspaceTrip } from '@/lib/types'
 
@@ -315,33 +315,19 @@ function ManageFriendsInner({
 
               <div className="flex flex-col gap-1">
                 <Label htmlFor="manual-friend-upi" className="text-xs font-semibold">
-                  UPI ID / Number (optional)
+                  UPI ID or 10-digit Number (optional)
                 </Label>
                 <Input
                   id="manual-friend-upi"
                   value={newUpi}
                   onChange={(e) => setNewUpi(e.target.value)}
-                  placeholder="9876543210"
+                  placeholder="9876543210 or name@okicici"
                   className="h-10 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF]"
                 />
               </div>
             </div>
 
-            {newUpiPreview && (
-              <p
-                className={
-                  newUpiPreview.kind === 'invalid'
-                    ? 'text-xs font-medium text-[#C2412D]'
-                    : 'text-xs font-medium text-[#0F6E4A]'
-                }
-              >
-                {newUpiPreview.kind === 'invalid'
-                  ? newUpiPreview.reason
-                  : `Valid ${newUpiPreview.kind === 'vpa' ? 'VPA' : 'UPI Number'}: ${newUpiPreview.normalized}`}
-              </p>
-            )}
-
-            <UpiHandleChips value={newUpi} onSelect={setNewUpi} />
+            <UpiFieldHint preview={newUpiPreview} onSelect={setNewUpi} />
 
             {addError && (
               <p role="alert" className="text-xs font-medium text-[#C2412D]">
@@ -377,9 +363,9 @@ function ManageFriendsInner({
                 : 'PIN verification prevents peers from changing your payout QR.'}
             </p>
 
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="my-upi-input" className="text-xs font-semibold">
-                UPI ID or UPI Number
+                UPI ID or 10-digit UPI Number
               </Label>
               <Input
                 id="my-upi-input"
@@ -388,20 +374,7 @@ function ManageFriendsInner({
                 placeholder="name@okicici or 9876543210"
                 className="h-10 rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6]"
               />
-              {myUpiPreview && (
-                <p
-                  className={
-                    myUpiPreview.kind === 'invalid'
-                      ? 'text-xs font-medium text-[#C2412D]'
-                      : 'text-xs font-medium text-[#0F6E4A]'
-                  }
-                >
-                  {myUpiPreview.kind === 'invalid'
-                    ? myUpiPreview.reason
-                    : `Valid ${myUpiPreview.kind === 'vpa' ? 'VPA' : 'UPI Number'}: ${myUpiPreview.normalized}`}
-                </p>
-              )}
-              <UpiHandleChips value={myUpi} onSelect={setMyUpi} />
+              <UpiFieldHint preview={myUpiPreview} onSelect={setMyUpi} />
             </div>
 
             {!trip.isDemo && (

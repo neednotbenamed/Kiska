@@ -21,9 +21,12 @@ import type {
   WorkspaceTransfer,
 } from '@/lib/types'
 
+export type MarkPaidIntent = 'pay' | 'receive' | 'record'
+
 interface MarkPaidSheetProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  intent: MarkPaidIntent
   tripCode: string
   sessionToken?: string
   transfer: WorkspaceTransfer | null
@@ -35,13 +38,14 @@ interface MarkPaidSheetProps {
 export function MarkPaidSheet(props: MarkPaidSheetProps) {
   if (!props.open || !props.transfer) return null
 
-  const formKey = `${props.transfer.fromParticipantId}-${props.transfer.toParticipantId}-${String(props.transfer.amountPaise)}`
+  const formKey = `${props.intent}-${props.transfer.fromParticipantId}-${props.transfer.toParticipantId}-${String(props.transfer.amountPaise)}`
   return <MarkPaidSheetInner key={formKey} {...props} transfer={props.transfer} />
 }
 
 function MarkPaidSheetInner({
   open,
   onOpenChange,
+  intent,
   tripCode,
   sessionToken,
   transfer,
@@ -60,6 +64,20 @@ function MarkPaidSheetInner({
 
   const fromName = fromParticipant?.name ?? 'Member'
   const toName = toParticipant?.name ?? 'Member'
+
+  const sheetTitle =
+    intent === 'pay'
+      ? `Record Payment to ${toName}`
+      : intent === 'receive'
+        ? `Mark Received from ${fromName}`
+        : `Record Settlement (${fromName} → ${toName})`
+
+  const submitLabel =
+    intent === 'receive'
+      ? 'Mark Received'
+      : intent === 'pay'
+        ? 'Record Payment'
+        : 'Record Repayment'
 
   const senderBalance = balances.find(
     (b) => b.participantId === transfer.fromParticipantId,
@@ -156,7 +174,7 @@ function MarkPaidSheetInner({
         disabled={saving}
         className="min-h-[44px] w-full rounded-[8px] bg-[#141413] text-sm font-semibold text-[#FFFFFF] hover:bg-[#141413]/90"
       >
-        {saving ? 'Recording Repayment...' : 'Record Repayment'}
+        {saving ? 'Recording...' : submitLabel}
       </Button>
     </div>
   )
@@ -165,7 +183,7 @@ function MarkPaidSheetInner({
     <ResponsiveSheet
       open={open}
       onOpenChange={onOpenChange}
-      title="Mark Settlement Paid"
+      title={sheetTitle}
       description="Record a full or partial repayment without changing Total Trip Cost."
       footer={footerContent}
       desktopMaxWidthClass="md:max-w-[460px]"

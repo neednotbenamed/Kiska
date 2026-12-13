@@ -13,7 +13,7 @@ export default function App() {
           <Route path="/r/:code" element={<TripWorkspacePage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
-        <Toaster position="bottom-right" />
+        <Toaster position="top-center" />
       </div>
     </BrowserRouter>
   )

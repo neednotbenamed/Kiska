@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { UpiHandleChips } from '@/components/kiska/UpiHandleChips'
+import { UpiFieldHint } from '@/components/kiska/UpiFieldHint'
 import { useRecentRooms } from '@/hooks/useRecentRooms'
 import { saveRoomSessionToken } from '@/hooks/useRoomSession'
 import {
@@ -209,7 +209,7 @@ export default function HomePage() {
 
                 <div className="flex flex-col gap-1.5 sm:col-span-2">
                   <Label htmlFor="create-host-upi" className="text-sm font-semibold text-[#141413]">
-                    UPI ID or UPI Number <span className="font-normal text-[#141413]/60">(optional)</span>
+                    UPI ID or 10-digit UPI Number <span className="font-normal text-[#141413]/60">(optional)</span>
                   </Label>
                   <Input
                     id="create-host-upi"
@@ -218,22 +218,7 @@ export default function HomePage() {
                     placeholder="aarav@okaxis or 9876543210"
                     className="h-11 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] text-base"
                   />
-                  {upiPreview && (
-                    <p
-                      className={
-                        upiPreview.kind === 'invalid'
-                          ? 'text-xs font-medium text-[#C2412D]'
-                          : 'text-xs font-medium text-[#0F6E4A]'
-                      }
-                    >
-                      {upiPreview.kind === 'vpa' &&
-                        `Detected VPA: ${upiPreview.normalized}`}
-                      {upiPreview.kind === 'upi_number' &&
-                        `Detected UPI Number: ${upiPreview.normalized}`}
-                      {upiPreview.kind === 'invalid' && upiPreview.reason}
-                    </p>
-                  )}
-                  <UpiHandleChips value={upiInput} onSelect={setUpiInput} />
+                  <UpiFieldHint preview={upiPreview} onSelect={setUpiInput} />
                 </div>
               </div>
             </div>
