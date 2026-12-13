@@ -209,4 +209,141 @@ describe('Convex expenses, settlements, and Arunachal demo seeder', () => {
       isDemo: true,
     })
   })
+
+  it('enforces settlement authorization, cross-room isolation, and repayment guards', async () => {
+    const t = createBackendTest()
+
+    const roomA = await t.mutation(api.trips.createTrip, {
+      name: 'Room A',
+      hostName: 'Aarav',
+      pin: '1111',
+    })
+    const bhavyaA = await t.mutation(api.participants.joinOrClaimParticipant, {
+      code: roomA.code,
+      name: 'Bhavya',
+      pin: '2222',
+    })
+
+    const roomB = await t.mutation(api.trips.createTrip, {
+      name: 'Room B',
+      hostName: 'Charan',
+      pin: '3333',
+    })
+    const diyaB = await t.mutation(api.participants.joinOrClaimParticipant, {
+      code: roomB.code,
+      name: 'Diya',
+      pin: '4444',
+    })
+
+    await t.mutation(api.expenses.createExpense, {
+      code: roomA.code,
+      sessionToken: roomA.sessionToken,
+      title: 'Room A Lunch',
+      paidById: roomA.participantId,
+      splitMode: 'equal',
+      expenseDate: '2026-12-10',
+      amountPaise: 40000,
+    })
+
+    await t.mutation(api.expenses.createExpense, {
+      code: roomB.code,
+      sessionToken: roomB.sessionToken,
+      title: 'Room B Taxi',
+      paidById: roomB.participantId,
+      splitMode: 'equal',
+      expenseDate: '2026-12-10',
+      amountPaise: 60000,
+    })
+
+    // Unauthenticated / invalid token cannot record settlement
+    await expectConvexErrorCode(
+      t.mutation(api.settlements.recordSettlement, {
+        code: roomA.code,
+        sessionToken: 'invalid-token',
+        fromParticipantId: bhavyaA.participantId,
+        toParticipantId: roomA.participantId,
+        amountPaise: 10000,
+      }),
+      'UNAUTHORIZED',
+    )
+
+    // Cross-room session token from Room B cannot record settlement in Room A
+    await expectConvexErrorCode(
+      t.mutation(api.settlements.recordSettlement, {
+        code: roomA.code,
+        sessionToken: roomB.sessionToken,
+        fromParticipantId: bhavyaA.participantId,
+        toParticipantId: roomA.participantId,
+        amountPaise: 10000,
+      }),
+      'UNAUTHORIZED',
+    )
+
+    // Self-settlement is rejected
+    await expectConvexErrorCode(
+      t.mutation(api.settlements.recordSettlement, {
+        code: roomA.code,
+        sessionToken: bhavyaA.sessionToken,
+        fromParticipantId: bhavyaA.participantId,
+        toParticipantId: bhavyaA.participantId,
+        amountPaise: 10000,
+      }),
+      'INVALID_SETTLEMENT',
+    )
+
+    // Cross-room participant IDs inside Room A are rejected
+    await expectConvexErrorCode(
+      t.mutation(api.settlements.recordSettlement, {
+        code: roomA.code,
+        sessionToken: roomA.sessionToken,
+        fromParticipantId: diyaB.participantId,
+        toParticipantId: roomA.participantId,
+        amountPaise: 10000,
+      }),
+      'PARTICIPANT_NOT_FOUND',
+    )
+
+    // Valid Room A settlement succeeds
+    const roomASettlement = await t.mutation(api.settlements.recordSettlement, {
+      code: roomA.code,
+      sessionToken: bhavyaA.sessionToken,
+      fromParticipantId: bhavyaA.participantId,
+      toParticipantId: roomA.participantId,
+      amountPaise: 20000,
+      note: 'GPay',
+    })
+
+    // Room B host cannot delete Room A's settlement
+    await expectConvexErrorCode(
+      t.mutation(api.settlements.deleteSettlement, {
+        code: roomB.code,
+        sessionToken: roomB.sessionToken,
+        settlementId: roomASettlement.settlementId,
+      }),
+      'SETTLEMENT_NOT_FOUND',
+    )
+
+    await expectConvexErrorCode(
+      t.mutation(api.settlements.deleteSettlement, {
+        code: roomA.code,
+        sessionToken: roomB.sessionToken,
+        settlementId: roomASettlement.settlementId,
+      }),
+      'UNAUTHORIZED',
+    )
+
+    // Data-scope: Room B workspace never exposes Room A settlements
+    const wsA = await t.query(api.trips.getTripWorkspace, { code: roomA.code })
+    const wsB = await t.query(api.trips.getTripWorkspace, { code: roomB.code })
+    expect(wsA!.settlements).toHaveLength(1)
+    expect(wsA!.dashboard.simplifiedTransfers).toHaveLength(0)
+    expect(wsB!.settlements).toHaveLength(0)
+    expect(wsB!.dashboard.simplifiedTransfers).toEqual([
+      {
+        fromParticipantId: diyaB.participantId,
+        toParticipantId: roomB.participantId,
+        amountPaise: 30000,
+      },
+    ])
+  })
 })

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ResponsiveSheet } from '@/components/kiska/ResponsiveSheet'
+import { UpiHandleChips } from '@/components/kiska/UpiHandleChips'
 import { extractErrorMessage } from '@/lib/format'
 import type { WorkspaceParticipant, WorkspaceTrip } from '@/lib/types'
 
@@ -340,6 +341,8 @@ function ManageFriendsInner({
               </p>
             )}
 
+            <UpiHandleChips value={newUpi} onSelect={setNewUpi} />
+
             {addError && (
               <p role="alert" className="text-xs font-medium text-[#C2412D]">
                 {addError}
@@ -398,6 +401,7 @@ function ManageFriendsInner({
                     : `Valid ${myUpiPreview.kind === 'vpa' ? 'VPA' : 'UPI Number'}: ${myUpiPreview.normalized}`}
                 </p>
               )}
+              <UpiHandleChips value={myUpi} onSelect={setMyUpi} />
             </div>
 
             {!trip.isDemo && (

@@ -8,6 +8,7 @@ import type { Id } from '../../../../convex/_generated/dataModel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { UpiHandleChips } from '@/components/kiska/UpiHandleChips'
 import { extractErrorCode, extractErrorMessage, formatRoomKey } from '@/lib/format'
 import type { WorkspaceParticipant, WorkspaceTrip } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -339,6 +340,7 @@ export function RoomEntryGate({
                           : `Valid ${upiPreview.kind === 'vpa' ? 'VPA' : 'UPI Number'}: ${upiPreview.normalized}`}
                       </p>
                     )}
+                    <UpiHandleChips value={upiInput} onSelect={setUpiInput} />
                   </div>
                 )}
 

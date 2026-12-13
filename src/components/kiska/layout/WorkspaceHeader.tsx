@@ -113,7 +113,7 @@ export function WorkspaceHeader({
             <Link
               to="/"
               aria-label="Back to Home"
-              className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-[8px] px-1.5 text-sm font-semibold text-[#141413]/75 transition-colors hover:bg-[#F3F1EA] hover:text-[#141413]"
+              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 rounded-[8px] px-2 text-sm font-semibold text-[#141413]/75 transition-colors hover:bg-[#F3F1EA] hover:text-[#141413]"
             >
               <ArrowLeft className="size-4" />
               <span className="hidden xl:inline">Rooms</span>
@@ -181,7 +181,7 @@ export function WorkspaceHeader({
               type="button"
               onClick={handleCopyShareLink}
               title="Copy Share Link"
-              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#E6E4DD] bg-[#FFFFFF] px-2.5 text-xs font-semibold text-[#141413] transition-colors hover:bg-[#F3F1EA] lg:min-h-[38px]"
+              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#E6E4DD] bg-[#FFFFFF] px-2.5 text-xs font-semibold text-[#141413] transition-colors hover:bg-[#F3F1EA] lg:min-h-[38px]"
             >
               <Link2 className="size-3.5 text-[#141413]/60" />
               <span className="hidden sm:inline">Share</span>

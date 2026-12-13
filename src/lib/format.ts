@@ -39,6 +39,18 @@ export function formatShortDate(isoDate: string): string {
   }).format(date)
 }
 
+/** Formats an epoch millisecond timestamp into compact date + time (e.g. "13 Dec, 10:15 am"). */
+export function formatTimestamp(epochMs: number): string {
+  const date = new Date(epochMs)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date)
+}
+
 /** Converts integer paise to clean decimal rupee string without symbol (e.g. "400" or "133.33"). */
 export function paiseToInputString(paise: number): string {
   const whole = Math.floor(paise / 100)
