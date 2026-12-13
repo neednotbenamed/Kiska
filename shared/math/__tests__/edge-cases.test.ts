@@ -5,15 +5,16 @@ import {
   calculateItemizedBillPaise,
   calculateItemTaxPaise,
   classifyUpiHandle,
-  COMMON_UPI_HANDLES,
   computeTripBalances,
   formatPaiseToINR,
   MathValidationError,
   parsePercentToBps,
   parseRupeesToPaise,
+  resolvePayeeVpa,
   resolveUpiNumberToVpa,
   simplifyDebts,
   splitAmountPaise,
+  UPI_EXTENSIONS,
   type BalanceExpenseInput,
   type BalanceParticipantInput,
   type BalanceSettlementInput,
@@ -347,8 +348,8 @@ describe('UPI handle classification and URI builder', () => {
     expect(decodeURIComponent(tnEncoded).length).toBeLessThanOrEqual(50)
   })
 
-  it('resolves 8-10 digit UPI numbers to VPA handles and generates clean QR URIs', () => {
-    expect(COMMON_UPI_HANDLES).toEqual([
+  it('resolves saved UPI IDs verbatim and maps 8-10 digit UPI numbers to @upi / custom extensions with clean P2P URIs', () => {
+    expect(UPI_EXTENSIONS).toEqual([
       'upi',
       'ybl',
       'oksbi',
@@ -359,6 +360,25 @@ describe('UPI handle classification and URI builder', () => {
       'ptyes',
     ])
 
+    // Full VPA is preserved verbatim with zero extension override
+    expect(resolvePayeeVpa({ upiId: 'Charan@OKSBI' }, 'ybl')).toEqual({
+      vpa: 'charan@oksbi',
+      source: 'upi_id',
+    })
+
+    // Bare 10-digit UPI number defaults to @upi and supports custom extensions
+    expect(resolvePayeeVpa({ upiNumber: '9923040866' })).toEqual({
+      vpa: '9923040866@upi',
+      source: 'upi_number',
+      rawNumber: '9923040866',
+    })
+    expect(resolvePayeeVpa({ upiNumber: '+91 99230 40866' }, 'ybl')).toEqual({
+      vpa: '9923040866@ybl',
+      source: 'upi_number',
+      rawNumber: '9923040866',
+    })
+    expect(resolvePayeeVpa({})).toBeNull()
+
     expect(resolveUpiNumberToVpa('+91 98765 43210')).toBe('9876543210@upi')
     expect(resolveUpiNumberToVpa('9876543210', 'ybl')).toBe('9876543210@ybl')
     expect(resolveUpiNumberToVpa('12345678', '@OKSBI')).toBe('12345678@oksbi')
@@ -366,21 +386,23 @@ describe('UPI handle classification and URI builder', () => {
     expect(() => resolveUpiNumberToVpa('charan@okicici', 'upi')).toThrow()
     expect(() => resolveUpiNumberToVpa('9876543210', 'bad!')).toThrow()
 
-    for (const handle of COMMON_UPI_HANDLES) {
-      const resolvedVpa = resolveUpiNumberToVpa('9876543210', handle)
+    for (const extension of UPI_EXTENSIONS) {
+      const resolved = resolvePayeeVpa({ upiNumber: '9923040866' }, extension)!
       const links = buildUpiPaymentLinks({
-        vpa: resolvedVpa,
+        vpa: resolved.vpa,
         payeeName: 'Diya',
         amountPaise: 41200,
         note: 'Kiska Settlement',
       })
-      expect(links.payeeAddress).toBe(`9876543210@${handle}`)
+      expect(links.payeeAddress).toBe(`9923040866@${extension}`)
       expect(links.universalUri).toBe(
-        `upi://pay?pa=9876543210%40${handle}&pn=Diya&cu=INR`,
+        `upi://pay?pa=9923040866%40${extension}&pn=Diya&cu=INR`,
       )
       expect(links.fixedAmountUri).toBe(
-        `upi://pay?pa=9876543210%40${handle}&pn=Diya&am=412.00&cu=INR&tn=Kiska%20Settlement`,
+        `upi://pay?pa=9923040866%40${extension}&pn=Diya&am=412.00&cu=INR&tn=Kiska%20Settlement`,
       )
+      expect(links.universalUri).not.toMatch(/[?&](mc|tr|orgid|mode|am)=/)
+      expect(links.fixedAmountUri).not.toMatch(/[?&](mc|tr|orgid|mode)=/)
     }
   })
 })

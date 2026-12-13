@@ -10,9 +10,18 @@ import { toast } from 'sonner'
 import { formatPaiseToINR } from '../../../../shared/math'
 import { api } from '../../../../convex/_generated/api'
 import { Button } from '@/components/ui/button'
-import { MarkPaidSheet } from '@/components/kiska/settlements/MarkPaidSheet'
-import { TransferCard } from '@/components/kiska/settlements/TransferCard'
-import { UpiQrModal } from '@/components/kiska/settlements/UpiQrModal'
+import {
+  MarkPaidSheet,
+  type MarkPaidIntent,
+} from '@/components/kiska/settlements/MarkPaidSheet'
+import {
+  TransferCard,
+  type TransferRole,
+} from '@/components/kiska/settlements/TransferCard'
+import {
+  UpiQrModal,
+  type UpiModalIntent,
+} from '@/components/kiska/settlements/UpiQrModal'
 import { buildRoomShareUrl, copyTextToClipboard } from '@/lib/clipboard'
 import { extractErrorMessage, formatTimestamp } from '@/lib/format'
 import type {
@@ -87,17 +96,52 @@ export function SettleUpPanel({
 }: SettleUpPanelProps) {
   const deleteSettlement = useMutation(api.settlements.deleteSettlement)
 
-  const [qrTransfer, setQrTransfer] = useState<WorkspaceTransfer | null>(null)
-  const [markPaidTransfer, setMarkPaidTransfer] =
-    useState<WorkspaceTransfer | null>(null)
+  const [qrState, setQrState] = useState<{
+    transfer: WorkspaceTransfer
+    intent: UpiModalIntent
+  } | null>(null)
+  const [markPaidState, setMarkPaidState] = useState<{
+    transfer: WorkspaceTransfer
+    intent: MarkPaidIntent
+  } | null>(null)
   const [undoingId, setUndoingId] = useState<string | null>(null)
 
   const canEdit = Boolean(currentParticipant && sessionToken)
 
   const participantMap = useMemo(
-    () => new Map<string, WorkspaceParticipant>(participants.map((p) => [p._id, p])),
+    () =>
+      new Map<string, WorkspaceParticipant>(
+        participants.map((p) => [p._id, p]),
+      ),
     [participants],
   )
+
+  const partitioned = useMemo(() => {
+    const activeId = currentParticipant?._id
+    if (!activeId) {
+      return {
+        youOwe: [] as WorkspaceTransfer[],
+        owedToYou: [] as WorkspaceTransfer[],
+        other: [...transfers],
+      }
+    }
+
+    const youOwe: WorkspaceTransfer[] = []
+    const owedToYou: WorkspaceTransfer[] = []
+    const other: WorkspaceTransfer[] = []
+
+    for (const transfer of transfers) {
+      if (transfer.fromParticipantId === activeId) {
+        youOwe.push(transfer)
+      } else if (transfer.toParticipantId === activeId) {
+        owedToYou.push(transfer)
+      } else {
+        other.push(transfer)
+      }
+    }
+
+    return { youOwe, owedToYou, other }
+  }, [transfers, currentParticipant?._id])
 
   const handleCopySummary = async () => {
     const summary = buildWhatsAppSummary({
@@ -110,6 +154,22 @@ export function SettleUpPanel({
     const ok = await copyTextToClipboard(summary)
     if (ok) {
       toast.success('Copied WhatsApp summary')
+    } else {
+      toast.error('Clipboard copy unavailable')
+    }
+  }
+
+  const handleCopyReminder = async (transfer: WorkspaceTransfer) => {
+    const fromName =
+      participantMap.get(transfer.fromParticipantId)?.name ?? 'Member'
+    const toName = participantMap.get(transfer.toParticipantId)?.name ?? 'Member'
+    const amount = formatPaiseToINR(transfer.amountPaise)
+    const shareUrl = buildRoomShareUrl(tripCode)
+    const ok = await copyTextToClipboard(
+      `${fromName} owes ${toName} ${amount} for ${tripName}. Settle in Kiska: ${shareUrl}`,
+    )
+    if (ok) {
+      toast.success(`Copied reminder for ${fromName}`)
     } else {
       toast.error('Clipboard copy unavailable')
     }
@@ -134,10 +194,52 @@ export function SettleUpPanel({
     }
   }
 
+  const renderBucket = (params: {
+    testId: string
+    title: string
+    helperNote?: string
+    items: ReadonlyArray<WorkspaceTransfer>
+    role: TransferRole
+  }) => {
+    if (params.items.length === 0) return null
+    return (
+      <div data-testid={params.testId} className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="label-kicker">
+            {params.title} ({String(params.items.length)})
+          </h3>
+          {params.helperNote && (
+            <span className="text-xs text-[#141413]/60">
+              {params.helperNote}
+            </span>
+          )}
+        </div>
+
+        <div className="divide-y divide-[#E6E4DD] overflow-hidden rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]">
+          {params.items.map((transfer) => (
+            <TransferCard
+              key={`${transfer.fromParticipantId}-${transfer.toParticipantId}`}
+              transfer={transfer}
+              role={params.role}
+              fromParticipant={participantMap.get(transfer.fromParticipantId)}
+              toParticipant={participantMap.get(transfer.toParticipantId)}
+              canEdit={canEdit}
+              onOpenQr={(t, intent) => setQrState({ transfer: t, intent })}
+              onOpenMarkPaid={(t, intent) =>
+                setMarkPaidState({ transfer: t, intent })
+              }
+              onCopyReminder={handleCopyReminder}
+            />
+          ))}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-8">
       {/* Minimum Transfers Section */}
-      <section aria-label="Minimum transfers" className="flex flex-col gap-3">
+      <section aria-label="Minimum transfers" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="label-kicker">
             MINIMUM TRANSFERS ({String(transfers.length)})
@@ -186,19 +288,30 @@ export function SettleUpPanel({
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-[#E6E4DD] overflow-hidden rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]">
-            {transfers.map((transfer) => (
-              <TransferCard
-                key={`${transfer.fromParticipantId}-${transfer.toParticipantId}`}
-                transfer={transfer}
-                fromParticipant={participantMap.get(transfer.fromParticipantId)}
-                toParticipant={participantMap.get(transfer.toParticipantId)}
-                currentParticipantId={currentParticipant?._id}
-                canEdit={canEdit}
-                onPayUpi={setQrTransfer}
-                onMarkPaid={setMarkPaidTransfer}
-              />
-            ))}
+          <div className="flex flex-col gap-5">
+            {renderBucket({
+              testId: 'section-you-owe',
+              title: 'YOU OWE',
+              items: partitioned.youOwe,
+              role: 'pay',
+            })}
+            {renderBucket({
+              testId: 'section-owed-to-you',
+              title: 'OWED TO YOU',
+              items: partitioned.owedToYou,
+              role: 'receive',
+            })}
+            {renderBucket({
+              testId: 'section-other-transfers',
+              title: currentParticipant
+                ? 'OTHER GROUP TRANSFERS'
+                : 'ALL GROUP TRANSFERS',
+              helperNote: currentParticipant
+                ? 'Between other trip members'
+                : 'Sign in as a friend to pay or record repayments',
+              items: partitioned.other,
+              role: 'other',
+            })}
           </div>
         )}
       </section>
@@ -267,7 +380,9 @@ export function SettleUpPanel({
                       variant="outline"
                       disabled={!canEdit || isUndoing}
                       title={
-                        !canEdit ? 'Sign in to undo recorded repayments' : undefined
+                        !canEdit
+                          ? 'Sign in to undo recorded repayments'
+                          : undefined
                       }
                       onClick={() => handleUndoSettlement(settlement)}
                       className={cn(
@@ -289,43 +404,46 @@ export function SettleUpPanel({
       </section>
 
       <UpiQrModal
-        open={qrTransfer !== null}
+        open={qrState !== null}
         onOpenChange={(open) => {
-          if (!open) setQrTransfer(null)
+          if (!open) setQrState(null)
         }}
+        intent={qrState?.intent ?? 'pay'}
         tripName={tripName}
         tripCode={tripCode}
-        transfer={qrTransfer}
+        transfer={qrState?.transfer ?? null}
         fromParticipant={
-          qrTransfer
-            ? (participantMap.get(qrTransfer.fromParticipantId) ?? null)
+          qrState
+            ? (participantMap.get(qrState.transfer.fromParticipantId) ?? null)
             : null
         }
         toParticipant={
-          qrTransfer
-            ? (participantMap.get(qrTransfer.toParticipantId) ?? null)
+          qrState
+            ? (participantMap.get(qrState.transfer.toParticipantId) ?? null)
             : null
         }
-        currentParticipantId={currentParticipant?._id}
         onOpenManageFriends={onOpenManageFriends}
       />
 
       <MarkPaidSheet
-        open={markPaidTransfer !== null}
+        open={markPaidState !== null}
         onOpenChange={(open) => {
-          if (!open) setMarkPaidTransfer(null)
+          if (!open) setMarkPaidState(null)
         }}
+        intent={markPaidState?.intent ?? 'pay'}
         tripCode={tripCode}
         sessionToken={sessionToken}
-        transfer={markPaidTransfer}
+        transfer={markPaidState?.transfer ?? null}
         fromParticipant={
-          markPaidTransfer
-            ? (participantMap.get(markPaidTransfer.fromParticipantId) ?? null)
+          markPaidState
+            ? (participantMap.get(markPaidState.transfer.fromParticipantId) ??
+              null)
             : null
         }
         toParticipant={
-          markPaidTransfer
-            ? (participantMap.get(markPaidTransfer.toParticipantId) ?? null)
+          markPaidState
+            ? (participantMap.get(markPaidState.transfer.toParticipantId) ??
+              null)
             : null
         }
         balances={balances}

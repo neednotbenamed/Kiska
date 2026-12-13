@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import {
   Copy,
   Download,
-  ExternalLink,
   MessageSquareShare,
   UserCog,
 } from 'lucide-react'
@@ -10,11 +9,10 @@ import { QRCodeCanvas, QRCodeSVG } from 'qrcode.react'
 import { toast } from 'sonner'
 import {
   buildUpiPaymentLinks,
-  classifyUpiHandle,
-  COMMON_UPI_HANDLES,
   formatPaiseToINR,
-  resolveUpiNumberToVpa,
-  type CommonUpiHandle,
+  resolvePayeeVpa,
+  UPI_EXTENSIONS,
+  type UpiExtension,
 } from '../../../../shared/math'
 import { Button } from '@/components/ui/button'
 import {
@@ -36,42 +34,19 @@ import { buildRoomShareUrl, copyTextToClipboard } from '@/lib/clipboard'
 import type { WorkspaceParticipant, WorkspaceTransfer } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
+export type UpiModalIntent = 'pay' | 'receive'
 type QrMode = 'universal' | 'fixed'
 
 interface UpiQrModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  intent: UpiModalIntent
   tripName: string
   tripCode: string
   transfer: WorkspaceTransfer | null
   fromParticipant: WorkspaceParticipant | null
   toParticipant: WorkspaceParticipant | null
-  currentParticipantId?: string
   onOpenManageFriends: () => void
-}
-
-type RecipientUpiResolution =
-  | { kind: 'vpa'; address: string }
-  | { kind: 'upi_number'; number: string }
-  | { kind: 'none' }
-
-function resolveRecipientUpi(
-  recipient: WorkspaceParticipant | null,
-): RecipientUpiResolution {
-  if (!recipient) return { kind: 'none' }
-  if (recipient.upiId) {
-    const classified = classifyUpiHandle(recipient.upiId)
-    if (classified.kind === 'vpa') {
-      return { kind: 'vpa', address: classified.normalized }
-    }
-  }
-  if (recipient.upiNumber) {
-    const classified = classifyUpiHandle(recipient.upiNumber)
-    if (classified.kind === 'upi_number') {
-      return { kind: 'upi_number', number: classified.normalized }
-    }
-  }
-  return { kind: 'none' }
 }
 
 function downloadLabeledQrPng(params: {
@@ -140,11 +115,16 @@ export function UpiQrModal(props: UpiQrModalProps) {
   const isMobile = useIsMobileViewport()
   if (!props.open || !props.transfer || !props.toParticipant) return null
 
-  const resetKey = `${props.transfer.fromParticipantId}-${props.transfer.toParticipantId}-${String(props.transfer.amountPaise)}`
-  const recipientName = props.toParticipant.name
+  const resetKey = `${props.intent}-${props.transfer.fromParticipantId}-${props.transfer.toParticipantId}-${String(props.transfer.amountPaise)}`
   const fromName = props.fromParticipant?.name ?? 'Member'
-  const headerTitle = `Pay ${recipientName}`
-  const headerDescription = `${fromName} → ${recipientName}`
+  const toName = props.toParticipant.name
+
+  const headerTitle =
+    props.intent === 'receive' ? `Receive from ${fromName}` : `Pay ${toName}`
+  const headerDescription =
+    props.intent === 'receive'
+      ? `${fromName} → You · Let ${fromName} scan your QR or share a request`
+      : `You → ${toName}`
 
   if (isMobile) {
     return (
@@ -194,23 +174,24 @@ export function UpiQrModal(props: UpiQrModalProps) {
 
 function UpiQrModalBody({
   onOpenChange,
+  intent,
   tripName,
   tripCode,
   transfer,
+  fromParticipant,
   toParticipant,
-  currentParticipantId,
   onOpenManageFriends,
   isMobile,
 }: UpiQrModalProps & { isMobile: boolean }) {
   const [qrMode, setQrMode] = useState<QrMode>('universal')
-  const [selectedHandle, setSelectedHandle] = useState<CommonUpiHandle>('upi')
+  const [extension, setExtension] = useState<UpiExtension>('upi')
   const qrCanvasRef = useRef<HTMLCanvasElement | null>(null)
 
   if (!transfer || !toParticipant) return null
 
   const amountLabel = formatPaiseToINR(transfer.amountPaise)
-  const resolution = resolveRecipientUpi(toParticipant)
-  const isSelfRecipient = currentParticipantId === toParticipant._id
+  const resolved = resolvePayeeVpa(toParticipant, extension)
+  const fromName = fromParticipant?.name ?? 'Member'
 
   const handleCopy = async (value: string, label: string) => {
     const ok = await copyTextToClipboard(value)
@@ -226,34 +207,31 @@ function UpiQrModalBody({
     onOpenManageFriends()
   }
 
-  const resolvedVpa =
-    resolution.kind === 'vpa'
-      ? resolution.address
-      : resolution.kind === 'upi_number'
-        ? resolveUpiNumberToVpa(resolution.number, selectedHandle)
-        : null
-
   return (
     <div className="flex flex-col gap-3 sm:gap-4">
       <div className="flex items-baseline justify-between rounded-[12px] border border-[#E6E4DD] bg-[#FAF9F6] px-4 py-2.5">
         <span className="label-kicker">Settlement Amount</span>
         <span
           data-testid="upi-modal-amount"
-          className="font-serif text-xl font-bold text-[#141413] tabular-nums sm:text-2xl"
+          className={cn(
+            'font-serif text-xl font-bold tabular-nums sm:text-2xl',
+            intent === 'receive' ? 'text-[#0F6E4A]' : 'text-[#141413]',
+          )}
         >
           {amountLabel}
         </span>
       </div>
 
-      {resolvedVpa !== null && (
+      {resolved ? (
         <QrPaymentSection
+          intent={intent}
+          tripName={tripName}
+          tripCode={tripCode}
+          payerName={fromName}
           recipientName={toParticipant.name}
-          vpaAddress={resolvedVpa}
-          bareUpiNumber={
-            resolution.kind === 'upi_number' ? resolution.number : undefined
-          }
-          selectedHandle={selectedHandle}
-          onSelectHandle={setSelectedHandle}
+          resolved={resolved}
+          extension={extension}
+          onChangeExtension={setExtension}
           amountPaise={transfer.amountPaise}
           amountLabel={amountLabel}
           qrMode={qrMode}
@@ -262,15 +240,13 @@ function UpiQrModalBody({
           isMobile={isMobile}
           onCopy={handleCopy}
         />
-      )}
-
-      {resolution.kind === 'none' && (
+      ) : (
         <MissingUpiSection
+          intent={intent}
           recipientName={toParticipant.name}
           tripName={tripName}
           tripCode={tripCode}
           amountLabel={amountLabel}
-          isSelfRecipient={isSelfRecipient}
           onCopy={handleCopy}
           onOpenManageFriends={handleOpenManageFriends}
         />
@@ -280,11 +256,14 @@ function UpiQrModalBody({
 }
 
 function QrPaymentSection({
+  intent,
+  tripName,
+  tripCode,
+  payerName,
   recipientName,
-  vpaAddress,
-  bareUpiNumber,
-  selectedHandle,
-  onSelectHandle,
+  resolved,
+  extension,
+  onChangeExtension,
   amountPaise,
   amountLabel,
   qrMode,
@@ -293,11 +272,14 @@ function QrPaymentSection({
   isMobile,
   onCopy,
 }: {
+  intent: UpiModalIntent
+  tripName: string
+  tripCode: string
+  payerName: string
   recipientName: string
-  vpaAddress: string
-  bareUpiNumber?: string
-  selectedHandle: CommonUpiHandle
-  onSelectHandle: (handle: CommonUpiHandle) => void
+  resolved: NonNullable<ReturnType<typeof resolvePayeeVpa>>
+  extension: UpiExtension
+  onChangeExtension: (ext: UpiExtension) => void
   amountPaise: number
   amountLabel: string
   qrMode: QrMode
@@ -307,7 +289,7 @@ function QrPaymentSection({
   onCopy: (value: string, label: string) => Promise<void>
 }) {
   const links = buildUpiPaymentLinks({
-    vpa: vpaAddress,
+    vpa: resolved.vpa,
     payeeName: recipientName,
     amountPaise,
     note: 'Kiska Settlement',
@@ -328,9 +310,7 @@ function QrPaymentSection({
       upiId: links.payeeAddress,
       amountLabel,
       modeLabel:
-        qrMode === 'universal'
-          ? 'Universal QR · GPay Safe'
-          : 'Fixed-Amount QR',
+        qrMode === 'universal' ? 'Universal QR' : 'Pre-filled Amount QR',
     })
     if (ok) {
       toast.success('Downloaded QR PNG')
@@ -339,8 +319,11 @@ function QrPaymentSection({
     }
   }
 
+  const shareUrl = buildRoomShareUrl(tripCode)
+  const receiveRequestText = `Hi ${payerName}, please settle ${amountLabel} for ${tripName} via UPI (${links.payeeAddress}).\n${shareUrl}`
+
   return (
-    <div className="flex flex-col gap-3 sm:gap-4">
+    <div className="flex flex-col gap-3 sm:gap-3.5">
       <div
         role="group"
         aria-label="UPI QR mode"
@@ -351,73 +334,38 @@ function QrPaymentSection({
           aria-pressed={qrMode === 'universal'}
           onClick={() => onChangeMode('universal')}
           className={cn(
-            'min-h-[44px] whitespace-nowrap rounded-[6px] px-2 text-[11px] font-semibold transition-colors sm:text-xs md:min-h-[36px]',
+            'min-h-[44px] whitespace-nowrap rounded-[6px] px-2 text-xs font-semibold transition-colors md:min-h-[36px]',
             qrMode === 'universal'
               ? 'border border-[#E6E4DD] bg-[#FFFFFF] text-[#141413]'
               : 'text-[#141413]/70 hover:text-[#141413]',
           )}
         >
-          Universal QR · GPay Safe
+          Universal QR
         </button>
         <button
           type="button"
           aria-pressed={qrMode === 'fixed'}
           onClick={() => onChangeMode('fixed')}
           className={cn(
-            'min-h-[44px] whitespace-nowrap rounded-[6px] px-2 text-[11px] font-semibold transition-colors sm:text-xs md:min-h-[36px]',
+            'min-h-[44px] whitespace-nowrap rounded-[6px] px-2 text-xs font-semibold transition-colors md:min-h-[36px]',
             qrMode === 'fixed'
               ? 'border border-[#E6E4DD] bg-[#FFFFFF] text-[#141413]'
               : 'text-[#141413]/70 hover:text-[#141413]',
           )}
         >
-          Fixed-Amount QR
+          Pre-filled Amount QR
         </button>
       </div>
-
-      {bareUpiNumber && (
-        <div
-          data-testid="upi-handle-switcher"
-          className="flex flex-col gap-1.5 rounded-[12px] border border-[#E6E4DD] bg-[#FAF9F6] p-3"
-        >
-          <span className="text-[11px] font-semibold text-[#141413]/70">
-            Select recipient&apos;s UPI bank handle for {bareUpiNumber}
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {COMMON_UPI_HANDLES.map((handle) => {
-              const active = selectedHandle === handle
-              return (
-                <button
-                  key={handle}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => onSelectHandle(handle)}
-                  className={cn(
-                    'min-h-[44px] min-w-[44px] rounded-[8px] border px-2.5 text-xs font-semibold transition-colors md:min-h-[34px]',
-                    active
-                      ? 'border-[#141413] bg-[#141413] text-[#FFFFFF]'
-                      : 'border-[#E6E4DD] bg-[#F3F1EA] text-[#141413] hover:border-[#141413]/40',
-                  )}
-                >
-                  @{handle}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
 
       <div
         data-testid="upi-qr-container"
         data-qr-mode={qrMode}
         data-qr-value={activeUri}
-        className={cn(
-          'mx-auto flex flex-col items-center rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]',
-          bareUpiNumber ? 'p-3 sm:p-3.5' : 'p-3.5 sm:p-5',
-        )}
+        className="mx-auto flex flex-col items-center rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-3.5 sm:p-4"
       >
         <QRCodeSVG
           value={activeUri}
-          size={isMobile ? (bareUpiNumber ? 136 : 160) : bareUpiNumber ? 156 : 188}
+          size={isMobile ? (resolved.source === 'upi_number' ? 140 : 160) : 184}
           level="M"
           bgColor="#FFFFFF"
           fgColor="#141413"
@@ -437,44 +385,74 @@ function QrPaymentSection({
         />
       </div>
 
+      {/* Payee Details Card */}
       <div className="divide-y divide-[#E6E4DD] rounded-[12px] border border-[#E6E4DD] bg-[#FAF9F6]">
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2">
+        <div className="flex items-center justify-between gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5">
           <div className="min-w-0">
             <span className="block text-[11px] font-semibold text-[#141413]/60">
               UPI ID
             </span>
-            <span
-              data-testid="upi-modal-vpa"
-              className="block truncate font-mono text-xs font-semibold text-[#141413]"
-            >
-              {links.payeeAddress}
-            </span>
+            {resolved.source === 'upi_number' ? (
+              <div className="mt-0.5 flex items-center gap-0.5">
+                <span
+                  data-testid="upi-modal-vpa"
+                  className="font-mono text-[11px] font-semibold text-[#141413] tabular-nums sm:text-xs"
+                >
+                  {resolved.rawNumber}@
+                </span>
+                <select
+                  aria-label="UPI bank extension"
+                  data-testid="upi-extension-select"
+                  value={extension}
+                  onChange={(e) =>
+                    onChangeExtension(e.target.value as UpiExtension)
+                  }
+                  className="h-11 max-w-[106px] rounded-[6px] border border-[#E6E4DD] bg-[#FFFFFF] px-1.5 font-mono text-[11px] font-semibold text-[#141413] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141413] sm:max-w-none sm:px-2 sm:text-xs md:h-8"
+                >
+                  {UPI_EXTENSIONS.map((ext) => (
+                    <option key={ext} value={ext}>
+                      {ext}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <span
+                data-testid="upi-modal-vpa"
+                className="block truncate font-mono text-xs font-semibold text-[#141413]"
+              >
+                {links.payeeAddress}
+              </span>
+            )}
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onCopy(links.payeeAddress, 'UPI ID')}
-            className="min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413] md:min-h-[36px]"
-          >
-            <Copy className="mr-1.5 size-3.5" />
-            Copy UPI ID
-          </Button>
+
+          {intent === 'receive' && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onCopy(links.payeeAddress, 'UPI ID')}
+              className="min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-2.5 text-xs font-semibold text-[#141413] sm:px-3 md:min-h-[36px]"
+            >
+              <Copy className="mr-1.5 size-3.5" />
+              Copy UPI ID
+            </Button>
+          )}
         </div>
 
-        {bareUpiNumber && (
+        {resolved.source === 'upi_number' && (
           <div className="flex items-center justify-between gap-2 px-3.5 py-2">
             <div className="min-w-0">
               <span className="block text-[11px] font-semibold text-[#141413]/60">
                 UPI Number
               </span>
               <span className="block truncate font-mono text-xs font-semibold text-[#141413] tabular-nums">
-                {bareUpiNumber}
+                {resolved.rawNumber}
               </span>
             </div>
             <Button
               type="button"
               variant="outline"
-              onClick={() => onCopy(bareUpiNumber, 'UPI Number')}
+              onClick={() => onCopy(resolved.rawNumber, 'UPI Number')}
               className="min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413] md:min-h-[36px]"
             >
               <Copy className="mr-1.5 size-3.5" />
@@ -483,71 +461,104 @@ function QrPaymentSection({
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2">
-          <div>
-            <span className="block text-[11px] font-semibold text-[#141413]/60">
-              Amount
-            </span>
-            <span className="block text-sm font-semibold text-[#141413] tabular-nums">
-              {amountLabel}
-            </span>
+        {intent === 'receive' && (
+          <div className="flex items-center justify-between gap-2 px-3.5 py-2">
+            <div>
+              <span className="block text-[11px] font-semibold text-[#141413]/60">
+                Amount
+              </span>
+              <span className="block text-sm font-semibold text-[#141413] tabular-nums">
+                {amountLabel}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onCopy(links.amountFormatted, amountLabel)}
+              className="min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413] md:min-h-[36px]"
+            >
+              <Copy className="mr-1.5 size-3.5" />
+              Copy Amount
+            </Button>
           </div>
+        )}
+      </div>
+
+      {/* Bottom Action Bar */}
+      {intent === 'receive' ? (
+        <div className="grid grid-cols-2 gap-2">
           <Button
             type="button"
             variant="outline"
-            onClick={() => onCopy(links.amountFormatted, amountLabel)}
-            className="min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413] md:min-h-[36px]"
+            onClick={handleDownloadQr}
+            className="min-h-[44px] rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413] hover:bg-[#F3F1EA]"
           >
-            <Copy className="mr-1.5 size-3.5" />
-            Copy Amount
+            <Download className="mr-1.5 size-3.5" />
+            Download QR
+          </Button>
+          <Button
+            type="button"
+            onClick={() => onCopy(receiveRequestText, 'payment request')}
+            className="min-h-[44px] rounded-[8px] bg-[#141413] px-3 text-xs font-semibold text-[#FFFFFF] hover:bg-[#141413]/90"
+          >
+            <MessageSquareShare className="mr-1.5 size-3.5" />
+            Copy Request
           </Button>
         </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={handleDownloadQr}
-          className="min-h-[44px] rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413] hover:bg-[#F3F1EA]"
-        >
-          <Download className="mr-1.5 size-3.5" />
-          Download QR
-        </Button>
-
-        <a
-          href={activeUri}
-          data-testid="upi-open-app-link"
-          className="inline-flex min-h-[44px] items-center justify-center rounded-[8px] bg-[#141413] px-3 text-xs font-semibold text-[#FFFFFF] transition-colors hover:bg-[#141413]/90"
-        >
-          <ExternalLink className="mr-1.5 size-3.5" />
-          Open UPI App
-        </a>
-      </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onCopy(links.payeeAddress, 'UPI ID')}
+              className="min-h-[44px] rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413] hover:bg-[#F3F1EA]"
+            >
+              <Copy className="mr-1.5 size-3.5" />
+              Copy UPI ID
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onCopy(links.amountFormatted, amountLabel)}
+              className="min-h-[44px] rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#141413] hover:bg-[#F3F1EA]"
+            >
+              <Copy className="mr-1.5 size-3.5" />
+              Copy Amount
+            </Button>
+          </div>
+          <Button
+            type="button"
+            onClick={handleDownloadQr}
+            className="min-h-[44px] w-full rounded-[8px] bg-[#141413] px-3 text-xs font-semibold text-[#FFFFFF] hover:bg-[#141413]/90"
+          >
+            <Download className="mr-1.5 size-3.5" />
+            Download QR
+          </Button>
+        </div>
+      )}
 
       <p className="text-center text-xs text-[#141413]/60">
-        {bareUpiNumber
-          ? `Verify ${recipientName}'s bank name in your UPI app before entering your PIN.`
-          : "Universal QR or Copy UPI ID avoids Google Pay's unsigned personal-link block."}
+        Scan with any UPI app camera, or copy the UPI ID &amp; amount to pay directly on this phone.
       </p>
     </div>
   )
 }
 
 function MissingUpiSection({
+  intent,
   recipientName,
   tripName,
   tripCode,
   amountLabel,
-  isSelfRecipient,
   onCopy,
   onOpenManageFriends,
 }: {
+  intent: UpiModalIntent
   recipientName: string
   tripName: string
   tripCode: string
   amountLabel: string
-  isSelfRecipient: boolean
   onCopy: (value: string, label: string) => Promise<void>
   onOpenManageFriends: () => void
 }) {
@@ -561,23 +572,25 @@ function MissingUpiSection({
     >
       <div>
         <h3 className="font-serif text-base font-semibold text-[#141413]">
-          No UPI details saved for {recipientName}
+          {intent === 'receive'
+            ? 'Add your UPI ID to show a receive QR'
+            : `No UPI details saved for ${recipientName}`}
         </h3>
         <p className="mt-1 text-xs text-[#141413]/65">
-          {isSelfRecipient
-            ? 'Save your @handle UPI ID in Manage Friends so trip members can scan and pay you directly.'
+          {intent === 'receive'
+            ? 'Save your UPI ID or 10-digit UPI Number in Manage Friends so group members can scan and pay you directly.'
             : `Ask ${recipientName} for their UPI ID or nudge them to add it to this room.`}
         </p>
       </div>
 
-      {isSelfRecipient ? (
+      {intent === 'receive' ? (
         <Button
           type="button"
           onClick={onOpenManageFriends}
           className="min-h-[44px] w-full rounded-[8px] bg-[#141413] text-xs font-semibold text-[#FFFFFF] hover:bg-[#141413]/90"
         >
           <UserCog className="mr-1.5 size-3.5" />
-          Open Manage Friends &amp; Set UPI ID
+          Add My UPI ID
         </Button>
       ) : (
         <Button
