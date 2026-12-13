@@ -55,6 +55,7 @@ export default function TripWorkspacePage() {
       : workspace
 
   const [viewOnly, setViewOnly] = useState(false)
+  const [explicitlyLoggedOut, setExplicitlyLoggedOut] = useState(false)
   const [demoAutoEnterFailed, setDemoAutoEnterFailed] = useState(false)
   const demoRecoverInFlightRef = useRef(false)
   const lastRecoveredTokenKeyRef = useRef<string | null>(null)
@@ -73,7 +74,8 @@ export default function TripWorkspacePage() {
     workspace &&
       workspace.trip.isDemo &&
       !workspace.currentParticipant &&
-      !viewOnly,
+      !viewOnly &&
+      !explicitlyLoggedOut,
   )
 
   useEffect(() => {
@@ -168,7 +170,7 @@ export default function TripWorkspacePage() {
     effectiveWorkspace
 
   if (!currentParticipant && !viewOnly) {
-    if (trip.isDemo && !demoAutoEnterFailed) {
+    if (trip.isDemo && !demoAutoEnterFailed && !explicitlyLoggedOut) {
       return (
         <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
           <Skeleton className="h-14 w-full rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]" />
@@ -189,6 +191,7 @@ export default function TripWorkspacePage() {
         trip={trip}
         participants={participants}
         onAuthenticated={(token) => {
+          setExplicitlyLoggedOut(false)
           setViewOnly(false)
           setSessionToken(token)
         }}
@@ -220,6 +223,7 @@ export default function TripWorkspacePage() {
           setExpenseSheetOpen(true)
         }}
         onDemoPerspectiveSwitched={(token) => {
+          setExplicitlyLoggedOut(false)
           setViewOnly(false)
           setSessionToken(token)
         }}
@@ -343,10 +347,12 @@ export default function TripWorkspacePage() {
         currentParticipant={currentParticipant}
         sessionToken={sessionToken}
         onSwitched={(token) => {
+          setExplicitlyLoggedOut(false)
           setViewOnly(false)
           setSessionToken(token)
         }}
         onLoggedOut={(enterViewOnly) => {
+          setExplicitlyLoggedOut(!enterViewOnly)
           clearSessionToken()
           setViewOnly(enterViewOnly)
         }}

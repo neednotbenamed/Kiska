@@ -107,7 +107,7 @@ function ManageFriendsInner({
       setMyUpiError(upiCheck.message)
       return
     }
-    if (!trip.isDemo && !/^\d{4}$/.test(myPin)) {
+    if (!/^\d{4}$/.test(myPin)) {
       setUpiError('Enter your 4-digit PIN to update UPI details')
       return
     }
@@ -117,7 +117,7 @@ function ManageFriendsInner({
       await updateUpi({
         code: trip.code,
         sessionToken,
-        pin: trip.isDemo ? undefined : myPin,
+        pin: myPin,
         upiId: upiCheck.upiId ?? '',
       })
       setMyPin('')
@@ -345,9 +345,7 @@ function ManageFriendsInner({
               </h3>
             </div>
             <p className="text-xs text-ink-secondary">
-              {trip.isDemo
-                ? 'Demo mode lets you update payout details without PIN verification'
-                : 'PIN verification prevents peers from changing your payout QR'}
+              PIN verification prevents peers from changing your payout QR
             </p>
 
             <UpiIdInput
@@ -363,25 +361,33 @@ function ManageFriendsInner({
               inputClassName="bg-[#FAF9F6]"
             />
 
-            {!trip.isDemo && (
-              <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label htmlFor="my-upi-pin" className="text-xs font-medium">
                   Confirm Your 4-Digit PIN
                 </Label>
-                <Input
-                  id="my-upi-pin"
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={4}
-                  value={myPin}
-                  onChange={(e) =>
-                    setMyPin(e.target.value.replace(/\D/g, '').slice(0, 4))
-                  }
-                  placeholder="••••"
-                  className="h-10 rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6] font-mono tracking-[0.25em] tabular-nums"
-                />
+                {trip.isDemo && (
+                  <span
+                    data-testid="drawer-demo-pin-cue"
+                    className="text-xs text-ink-muted tabular-nums"
+                  >
+                    Demo PIN: 1111
+                  </span>
+                )}
               </div>
-            )}
+              <Input
+                id="my-upi-pin"
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                value={myPin}
+                onChange={(e) =>
+                  setMyPin(e.target.value.replace(/\D/g, '').slice(0, 4))
+                }
+                placeholder="••••"
+                className="h-10 rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6] font-mono tracking-[0.25em] tabular-nums"
+              />
+            </div>
 
             {upiError && (
               <p role="alert" className="text-xs font-medium text-[#C2412D]">

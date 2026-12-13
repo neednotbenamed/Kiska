@@ -483,9 +483,17 @@ export function WorkspaceHeader({
         {trip.isDemo && (
           <div className="border-t border-[#E6E4DD] bg-[#F3F1EA]">
             <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6 md:flex-nowrap">
-              <span className="label-kicker order-1 md:mr-auto">
-                Demo mode · Perspective switcher
-              </span>
+              <div className="order-1 flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1 md:mr-auto md:flex-initial">
+                <span className="label-kicker">
+                  Demo mode · Perspective switcher
+                </span>
+                <span
+                  data-testid="demo-pin-cue"
+                  className="text-xs text-ink-muted tabular-nums"
+                >
+                  Demo PIN: 1111
+                </span>
+              </div>
 
               <Button
                 type="button"

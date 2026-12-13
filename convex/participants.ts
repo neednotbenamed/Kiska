@@ -173,23 +173,21 @@ export const attemptUpdateOwnUpiDetails = internalMutation({
     const trip = await requireTripByCode(ctx, args.code)
     const { participant } = await requireSession(ctx, args.sessionToken, trip._id)
 
-    if (!trip.isDemo) {
-      if (!args.pin) {
-        return {
-          ok: false,
-          code: 'PIN_REQUIRED',
-          message: 'Your 4-digit PIN is required to update UPI payout details',
-        }
+    if (!args.pin) {
+      return {
+        ok: false,
+        code: 'PIN_REQUIRED',
+        message: 'Your 4-digit PIN is required to update UPI payout details',
       }
-      const check = await verifyParticipantPinWithLockout(
-        ctx,
-        participant,
-        args.pin,
-        Date.now(),
-      )
-      if (!check.ok) {
-        return check
-      }
+    }
+    const check = await verifyParticipantPinWithLockout(
+      ctx,
+      participant,
+      args.pin,
+      Date.now(),
+    )
+    if (!check.ok) {
+      return check
     }
 
     const upiId = resolveOptionalUpiId(args.upiId)
