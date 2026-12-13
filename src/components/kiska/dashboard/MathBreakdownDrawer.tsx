@@ -49,14 +49,14 @@ export function MathBreakdownDrawer({
       <div className="flex flex-col gap-6">
         {/* Reconciling Equation Box */}
         <div className="rounded-[12px] border border-[#E6E4DD] bg-[#FAF9F6] p-4">
-          <p className="label-kicker">Reconciling Equation</p>
-          <p className="mt-1 text-xs text-[#141413]/70">
+          <p className="label-kicker">Reconciling equation</p>
+          <p className="mt-1 text-xs text-ink-secondary">
             Paid − Share + Sent − Received = Net Balance
           </p>
 
           <div className="mt-3 grid grid-cols-2 gap-3 border-t border-[#E6E4DD] pt-3 sm:grid-cols-4">
             <div>
-              <span className="text-[11px] font-semibold text-[#141413]/60">
+              <span className="text-xs font-medium text-ink-muted">
                 Total Paid
               </span>
               <p className="text-sm font-semibold text-[#141413] tabular-nums">
@@ -64,7 +64,7 @@ export function MathBreakdownDrawer({
               </p>
             </div>
             <div>
-              <span className="text-[11px] font-semibold text-[#141413]/60">
+              <span className="text-xs font-medium text-ink-muted">
                 Total Share
               </span>
               <p className="text-sm font-semibold text-[#141413] tabular-nums">
@@ -72,7 +72,7 @@ export function MathBreakdownDrawer({
               </p>
             </div>
             <div>
-              <span className="text-[11px] font-semibold text-[#141413]/60">
+              <span className="text-xs font-medium text-ink-muted">
                 Sent / Recv
               </span>
               <p className="text-sm font-semibold text-[#141413] tabular-nums">
@@ -81,12 +81,12 @@ export function MathBreakdownDrawer({
               </p>
             </div>
             <div>
-              <span className="text-[11px] font-semibold text-[#141413]/60">
+              <span className="text-xs font-medium text-ink-muted">
                 Net Balance
               </span>
               <p
                 className={cn(
-                  'font-serif text-base font-bold tabular-nums',
+                  'font-serif text-base font-semibold tabular-nums',
                   balance.netPaise > 0
                     ? 'text-[#0F6E4A]'
                     : balance.netPaise < 0
@@ -107,8 +107,8 @@ export function MathBreakdownDrawer({
           </h3>
 
           {balance.breakdown.length === 0 ? (
-            <p className="rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] px-4 py-6 text-center text-sm text-[#141413]/60">
-              No expense entries involve {participant.name} yet.
+            <p className="rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] px-4 py-6 text-center text-sm text-ink-muted">
+              No expense entries involve {participant.name} yet
             </p>
           ) : (
             <div className="divide-y divide-[#E6E4DD] rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]">
@@ -122,23 +122,23 @@ export function MathBreakdownDrawer({
                   )?.roundingDeltaPaise ?? 0
 
                 return (
-                  <div key={entry.expenseId} className="flex flex-col gap-2.5 p-4">
+                  <div key={entry.expenseId} className="flex flex-col gap-3 p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="font-serif text-base font-semibold text-[#141413]">
                             {entry.title}
                           </p>
-                          <span className="rounded-[6px] border border-[#E6E4DD] bg-[#F3F1EA] px-2 py-0.5 text-[11px] font-semibold capitalize text-[#141413]/80">
+                          <span className="rounded-[6px] border border-[#E6E4DD] bg-[#F3F1EA] px-2 py-0.5 text-xs font-medium capitalize text-ink-secondary">
                             {entry.splitType}
                           </span>
                           {roundingDelta > 0 && (
-                            <span className="rounded-[6px] bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#B45309] tabular-nums">
+                            <span className="rounded-[6px] bg-[#FEF3C7] px-2 py-0.5 text-xs font-medium text-[#B45309] tabular-nums">
                               +{formatPaiseToINR(roundingDelta)} rounding
                             </span>
                           )}
                         </div>
-                        <p className="mt-0.5 text-xs text-[#141413]/60 tabular-nums">
+                        <p className="mt-1 text-xs text-ink-muted tabular-nums">
                           {rawExpense ? `${formatShortDate(rawExpense.expenseDate)} · ` : ''}
                           Bill total {formatPaiseToINR(entry.expenseTotalPaise)}
                         </p>
@@ -151,14 +151,14 @@ export function MathBreakdownDrawer({
                             ? 'text-[#0F6E4A]'
                             : entry.netImpactPaise < 0
                               ? 'text-[#C2412D]'
-                              : 'text-[#141413]/70',
+                              : 'text-ink-secondary',
                         )}
                       >
                         {formatPaiseToINR(entry.netImpactPaise, { showSign: true })}
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap gap-4 text-xs text-[#141413]/80 tabular-nums">
+                    <div className="flex flex-wrap gap-4 text-xs text-ink-secondary tabular-nums">
                       <span>Paid: {formatPaiseToINR(entry.paidPaise)}</span>
                       <span>Share: {formatPaiseToINR(entry.sharePaise)}</span>
                     </div>
@@ -169,14 +169,14 @@ export function MathBreakdownDrawer({
                           {entry.items.map((item, idx) => (
                             <div
                               key={`${entry.expenseId}-${item.name}-${String(idx)}`}
-                              className="flex items-center justify-between gap-2 py-1.5 text-xs"
+                              className="flex items-center justify-between gap-2 py-2 text-xs"
                             >
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-semibold text-[#141413]">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-medium text-[#141413]">
                                   {item.name}
                                 </span>
                                 {item.gstBps > 0 && (
-                                  <span className="rounded bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-semibold text-[#B45309] tabular-nums">
+                                  <span className="rounded-[6px] bg-[#FEF3C7] px-2 py-0.5 text-xs font-medium text-[#B45309] tabular-nums">
                                     {item.gstBps / 100}% GST (+
                                     {formatPaiseToINR(item.taxPaise)})
                                   </span>
@@ -189,8 +189,8 @@ export function MathBreakdownDrawer({
                           ))}
                           {entry.adjustmentSharePaise !== undefined &&
                             entry.adjustmentSharePaise !== 0 && (
-                              <div className="flex items-center justify-between py-1.5 text-xs">
-                                <span className="text-[#141413]/75">
+                              <div className="flex items-center justify-between py-2 text-xs">
+                                <span className="text-ink-secondary">
                                   Proportional adjustment
                                 </span>
                                 <span className="font-semibold text-[#141413] tabular-nums">
@@ -216,8 +216,8 @@ export function MathBreakdownDrawer({
             Settlements ({relevantSettlements.length})
           </h3>
           {relevantSettlements.length === 0 ? (
-            <p className="rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] px-4 py-5 text-center text-sm text-[#141413]/60">
-              No settlements recorded for {participant.name} yet.
+            <p className="rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] px-4 py-5 text-center text-sm text-ink-muted">
+              No settlements recorded for {participant.name} yet
             </p>
           ) : (
             <div className="divide-y divide-[#E6E4DD] rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF]">
@@ -238,7 +238,7 @@ export function MathBreakdownDrawer({
                           : `Received from ${partnerName ?? 'member'}`}
                       </p>
                       {s.note && (
-                        <p className="text-xs text-[#141413]/60">{s.note}</p>
+                        <p className="text-xs text-ink-muted">{s.note}</p>
                       )}
                     </div>
                     <span

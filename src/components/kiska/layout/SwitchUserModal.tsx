@@ -117,15 +117,15 @@ export function SwitchUserModal({
           <DialogTitle className="font-serif text-xl font-semibold text-[#141413]">
             Switch Member
           </DialogTitle>
-          <DialogDescription className="text-sm text-[#141413]/60">
+          <DialogDescription className="text-sm text-ink-muted">
             {trip.isDemo
-              ? 'Demo mode lets you preview any friend perspective in one click.'
-              : 'Select a claimed member and verify their 4-digit PIN.'}
+              ? 'Demo mode lets you preview any friend perspective in one click'
+              : 'Select a claimed member and verify their 4-digit PIN'}
           </DialogDescription>
         </DialogHeader>
 
         {trip.isDemo ? (
-          <div className="grid grid-cols-2 gap-2.5 pt-2">
+          <div className="grid grid-cols-2 gap-3 pt-2">
             {participants.map((p) => {
               const active = currentParticipant?._id === p._id
               return (
@@ -167,13 +167,13 @@ export function SwitchUserModal({
                       setError(null)
                     }}
                     className={cn(
-                      'inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border px-3 text-sm font-semibold transition-colors',
+                      'inline-flex min-h-[44px] items-center gap-2 rounded-[8px] border px-3 text-sm font-medium transition-colors',
                       active
                         ? 'border-[#141413] bg-[#141413] text-[#FFFFFF]'
                         : 'border-[#E6E4DD] bg-[#F3F1EA] text-[#141413]',
                     )}
                   >
-                    <KeyRound className="size-3.5" />
+                    <KeyRound className="size-4" strokeWidth={1.5} />
                     <span>{p.name}</span>
                   </button>
                 )
@@ -182,8 +182,8 @@ export function SwitchUserModal({
 
             {claimed.length > 0 && (
               <>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="switch-pin" className="text-sm font-semibold">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="switch-pin" className="text-sm font-medium">
                     4-Digit PIN
                   </Label>
                   <Input
@@ -209,7 +209,7 @@ export function SwitchUserModal({
                 <Button
                   type="submit"
                   disabled={busy}
-                  className="min-h-[44px] rounded-[8px] bg-[#141413] text-sm font-semibold text-[#FFFFFF] hover:bg-[#141413]/90"
+                  className="min-h-[44px] rounded-[8px] bg-[#141413] text-sm font-medium text-[#FFFFFF] hover:bg-[#141413]/90"
                 >
                   {busy ? 'Switching...' : 'Verify & Switch'}
                 </Button>
@@ -224,9 +224,9 @@ export function SwitchUserModal({
             variant="outline"
             disabled={busy}
             onClick={() => handleLogout(true)}
-            className="min-h-[44px] flex-1 rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6] text-sm font-semibold text-[#141413]"
+            className="min-h-[44px] flex-1 rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6] text-sm font-medium text-[#141413]"
           >
-            <Eye className="mr-2 size-4" />
+            <Eye className="mr-2 size-4" strokeWidth={1.5} />
             View Only
           </Button>
           {currentParticipant && (
@@ -235,9 +235,9 @@ export function SwitchUserModal({
               variant="outline"
               disabled={busy}
               onClick={() => handleLogout(false)}
-              className="min-h-[44px] flex-1 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] text-sm font-semibold text-[#C2412D] hover:bg-[#FDF1EE]"
+              className="min-h-[44px] flex-1 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] text-sm font-medium text-[#C2412D] hover:bg-[#FDF1EE]"
             >
-              <LogOut className="mr-2 size-4" />
+              <LogOut className="mr-2 size-4" strokeWidth={1.5} />
               Sign Out
             </Button>
           )}

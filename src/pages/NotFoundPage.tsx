@@ -6,8 +6,8 @@ import { toast } from 'sonner'
 import { api } from '../../convex/_generated/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { saveRoomSessionToken } from '@/hooks/useRoomSession'
 import { recordRecentRoomCode } from '@/hooks/useRecentRooms'
+import { saveRoomSessionToken } from '@/hooks/useRoomSession'
 import { extractErrorMessage, normalizeRoomKeyInput } from '@/lib/format'
 
 export default function NotFoundPage() {
@@ -44,11 +44,11 @@ export default function NotFoundPage() {
   return (
     <main className="mx-auto flex min-h-[100dvh] max-w-2xl flex-col justify-center px-4 py-16 sm:px-6">
       <div className="rounded-[12px] border border-[#E6E4DD] bg-[#FFFFFF] p-8">
-        <p className="label-kicker">404 · Page Not Found</p>
-        <h1 className="mt-2 font-serif text-3xl font-bold text-[#141413]">
-          This ledger page does not exist.
+        <p className="label-kicker">404 · Page not found</p>
+        <h1 className="mt-2 font-serif text-3xl font-semibold text-[#141413]">
+          This ledger page does not exist
         </h1>
-        <p className="mt-3 max-w-[55ch] text-base text-[#141413]/85">
+        <p className="mt-3 max-w-[55ch] text-base text-ink-secondary">
           Check the trip link or enter a 6-character room key to jump directly to your group ledger.
         </p>
 
@@ -64,7 +64,7 @@ export default function NotFoundPage() {
             type="submit"
             className="h-11 shrink-0 rounded-[8px] bg-[#141413] px-5 text-[#FFFFFF] hover:bg-[#141413]/90"
           >
-            <KeyRound className="mr-2 size-4" />
+            <KeyRound className="mr-2 size-4" strokeWidth={1.5} />
             Join by Key
           </Button>
         </form>
@@ -72,9 +72,9 @@ export default function NotFoundPage() {
         <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-[#E6E4DD] pt-6">
           <Link
             to="/"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-[8px] border border-[#E6E4DD] bg-[#FFFFFF] px-4 text-sm font-semibold text-[#141413] transition-colors hover:bg-[#F3F1EA]"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-[8px] border border-[#E6E4DD] bg-[#FFFFFF] px-4 text-sm font-medium text-[#141413] transition-colors hover:bg-[#F3F1EA]"
           >
-            <ArrowLeft className="size-4" />
+            <ArrowLeft className="size-4" strokeWidth={1.5} />
             Back to Home
           </Link>
           <Button
@@ -82,10 +82,10 @@ export default function NotFoundPage() {
             variant="outline"
             disabled={startingDemo}
             onClick={handleExploreDemo}
-            className="min-h-[44px] rounded-[8px] border-[#E6E4DD] bg-[#F3F1EA] px-4 text-sm font-semibold text-[#141413] hover:bg-[#E6E4DD]/60"
+            className="min-h-[44px] rounded-[8px] border-[#E6E4DD] bg-[#F3F1EA] px-4 text-sm font-medium text-[#141413] hover:bg-[#E6E4DD]/60"
           >
-            <Compass className="mr-2 size-4" />
-            {startingDemo ? 'Starting Demo...' : 'Explore Arunachal Demo'}
+            <Compass className="mr-2 size-4" strokeWidth={1.5} />
+            {startingDemo ? 'Starting demo...' : 'Explore interactive demo'}
           </Button>
         </div>
       </div>
