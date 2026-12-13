@@ -133,11 +133,7 @@ http.route({
         name: String(body.name ?? ''),
         hostName: String(body.hostName ?? ''),
         pin: String(body.pin ?? ''),
-        upiHandle:
-          typeof body.upiHandle === 'string' ? body.upiHandle : undefined,
         upiId: typeof body.upiId === 'string' ? body.upiId : undefined,
-        upiNumber:
-          typeof body.upiNumber === 'string' ? body.upiNumber : undefined,
       })
       return jsonResponse(result, 201)
     } catch (err) {

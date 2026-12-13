@@ -12,7 +12,7 @@ import {
   requireSession,
   requireTripByCode,
   resolveSession,
-  resolveUpiFields,
+  resolveOptionalUpiId,
   sanitizeParticipant,
 } from './lib/guards'
 import { loadTripLedgerData } from './lib/workspace'
@@ -22,19 +22,13 @@ export const createTrip = mutation({
     name: v.string(),
     hostName: v.string(),
     pin: v.string(),
-    upiHandle: v.optional(v.string()),
     upiId: v.optional(v.string()),
-    upiNumber: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const tripName = normalizeTripTitle(args.name)
     const hostIdentity = normalizeName(args.hostName)
     const { hashHex, saltHex } = await hashPin(args.pin)
-    const upi = resolveUpiFields({
-      upiHandle: args.upiHandle,
-      upiId: args.upiId,
-      upiNumber: args.upiNumber,
-    })
+    const upiId = resolveOptionalUpiId(args.upiId)
 
     const code = await generateUniqueRoomCode(ctx)
     const now = Date.now()
@@ -51,8 +45,7 @@ export const createTrip = mutation({
       tripId,
       name: hostIdentity.name,
       nameLower: hostIdentity.nameLower,
-      upiId: upi.upiId,
-      upiNumber: upi.upiNumber,
+      upiId,
       avatarColor: pickAvatarColor(0),
       isClaimed: true,
       passcodeHash: hashHex,

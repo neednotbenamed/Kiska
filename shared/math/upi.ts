@@ -14,6 +14,32 @@ export interface UpiProviderMatch {
   category: UpiProviderCategory
 }
 
+export type ParsedUpiId =
+  | { status: 'empty' }
+  | {
+      status: 'valid'
+      upiId: string
+      prefix: string
+      handle: string
+      provider: UpiProviderMatch | null
+    }
+  | { status: 'needs_handle'; prefix: string }
+  | { status: 'invalid'; reason: string }
+
+export interface BuildUpiPaymentLinksParams {
+  vpa: string
+  payeeName: string
+  amountPaise: number
+  note?: string
+}
+
+export interface UpiPaymentLinks {
+  payeeAddress: string
+  amountFormatted: string
+  universalUri: string
+  fixedAmountUri: string
+}
+
 /**
  * Directory of major Indian UPI app and bank VPA extensions.
  */
@@ -48,7 +74,7 @@ export const UPI_HANDLE_DIRECTORY: readonly UpiDirectoryEntry[] = [
   { handle: 'sliceaxis', label: 'Slice', category: 'app' },
   { handle: 'fifederal', label: 'Fi Money', category: 'app' },
 
-  // Banks
+  // Major Banks
   { handle: 'kotak', label: 'Kotak Mahindra Bank', category: 'bank' },
   { handle: 'sbi', label: 'State Bank of India', category: 'bank' },
   { handle: 'hdfcbank', label: 'HDFC Bank', category: 'bank' },
@@ -74,53 +100,8 @@ const DIRECTORY_BY_HANDLE = new Map<string, UpiDirectoryEntry>(
   UPI_HANDLE_DIRECTORY.map((entry) => [entry.handle, entry]),
 )
 
-export const UPI_EXTENSIONS = [
-  'ybl',
-  'kotak',
-  'ptyes',
-  'upi',
-  'oksbi',
-  'okaxis',
-  'okicici',
-  'okhdfcbank',
-  'ibl',
-  'sbi',
-  'hdfcbank',
-  'icici',
-] as const
-
-export type UpiExtension = string
-
-export type UpiHandleClassification =
-  | { kind: 'vpa'; normalized: string }
-  | { kind: 'upi_number'; normalized: string }
-  | { kind: 'invalid'; reason: string }
-
-export type ResolvedPayeeVpa =
-  | { vpa: string; source: 'upi_id'; provider: UpiProviderMatch | null }
-  | {
-      vpa: string
-      source: 'upi_number'
-      rawNumber: string
-      provider: UpiProviderMatch | null
-    }
-
-export interface BuildUpiPaymentLinksParams {
-  vpa: string
-  payeeName: string
-  amountPaise: number
-  note?: string
-}
-
-export interface UpiPaymentLinks {
-  payeeAddress: string
-  amountFormatted: string
-  universalUri: string
-  fixedAmountUri: string
-}
-
-const VPA_REGEX = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z0-9]{2,64}$/
-const UPI_NUMBER_REGEX = /^\d{8,10}$/
+const VPA_REGEX = /^([a-zA-Z0-9._-]{2,256})@([a-zA-Z0-9]{2,64})$/
+const PREFIX_REGEX = /^[a-zA-Z0-9._-]{2,256}$/
 const MAX_NOTE_LENGTH = 50
 
 function sanitizeAsciiText(value: string): string {
@@ -137,81 +118,15 @@ function formatPaiseDecimal(paise: number): string {
   return `${String(whole)}.${String(frac).padStart(2, '0')}`
 }
 
-function classifyDirectIdentifier(trimmed: string): UpiHandleClassification {
-  if (trimmed.includes('@')) {
-    if (VPA_REGEX.test(trimmed)) {
-      return { kind: 'vpa', normalized: trimmed.toLowerCase() }
-    }
-    return { kind: 'invalid', reason: 'Malformed VPA format' }
-  }
-
-  const compact = trimmed.replace(/[\s-]+/g, '')
-  const withoutCountryCode = compact.startsWith('+91')
-    ? compact.slice(3)
-    : compact
-
-  if (UPI_NUMBER_REGEX.test(withoutCountryCode)) {
-    return { kind: 'upi_number', normalized: withoutCountryCode }
-  }
-
-  return {
-    kind: 'invalid',
-    reason: 'Expected VPA (name@handle) or 8-10 digit UPI number',
-  }
-}
-
-/**
- * Classifies a UPI identifier as a VPA (name@handle), bare UPI Number
- * (8-10 digits after stripping spaces, hyphens, and optional +91 prefix),
- * or invalid. Automatically extracts and validates `pa` from pasted `upi://` links.
- */
-export function classifyUpiHandle(input: string): UpiHandleClassification {
-  if (typeof input !== 'string') {
-    return { kind: 'invalid', reason: 'UPI handle must be a string' }
-  }
-
-  const trimmed = input.trim()
-  if (trimmed.length === 0) {
-    return { kind: 'invalid', reason: 'UPI handle cannot be empty' }
-  }
-
-  if (/^upi:\/\//i.test(trimmed)) {
-    const queryIdx = trimmed.indexOf('?')
-    if (queryIdx === -1) {
-      return { kind: 'invalid', reason: 'UPI link is missing query parameters' }
-    }
-    const params = new URLSearchParams(trimmed.slice(queryIdx + 1))
-    const rawPa = params.get('pa')?.trim() ?? ''
-    if (rawPa.length === 0 || /^upi:\/\//i.test(rawPa)) {
-      return { kind: 'invalid', reason: 'UPI link does not contain a valid pa handle' }
-    }
-    return classifyDirectIdentifier(rawPa)
-  }
-
-  return classifyDirectIdentifier(trimmed)
-}
-
-/**
- * Extracts the normalized `pa` value when a full `upi://pay?pa=...` link is
- * pasted into an input; otherwise returns the original text unchanged.
- */
-export function extractVpaFromUpiUri(input: string): string {
-  const trimmed = input.trim()
-  if (!/^upi:\/\//i.test(trimmed)) return input
-  const classified = classifyUpiHandle(trimmed)
-  return classified.kind === 'invalid' ? input : classified.normalized
-}
-
 /**
  * Detects the known Indian UPI app or bank for a full VPA handle.
  */
 export function detectUpiProvider(vpa: string): UpiProviderMatch | null {
-  const classified = classifyUpiHandle(vpa)
-  if (classified.kind !== 'vpa') return null
+  if (typeof vpa !== 'string') return null
+  const match = VPA_REGEX.exec(vpa.trim())
+  if (!match || !match[2]) return null
 
-  const atIndex = classified.normalized.lastIndexOf('@')
-  if (atIndex === -1) return null
-  const handle = classified.normalized.slice(atIndex + 1)
+  const handle = match[2].toLowerCase()
   const entry = DIRECTORY_BY_HANDLE.get(handle)
   if (!entry) return null
 
@@ -222,69 +137,126 @@ export function detectUpiProvider(vpa: string): UpiProviderMatch | null {
   }
 }
 
-/**
- * Resolves an 8-10 digit UPI Number into a full VPA (`<digits>@<extension>`),
- * defaulting to `@ybl` when no bank extension is provided.
- */
-export function resolveUpiNumberToVpa(
-  upiNumber: string,
-  extension: string = 'ybl',
-): string {
-  const classifiedNumber = classifyUpiHandle(upiNumber)
-  if (classifiedNumber.kind !== 'upi_number') {
-    throw new MathValidationError(
-      'INVALID_UPI_HANDLE',
-      'Expected an 8-10 digit UPI number',
-    )
+function classifyCandidate(candidate: string): ParsedUpiId {
+  if (/\s/.test(candidate)) {
+    return { status: 'invalid', reason: 'UPI ID cannot contain spaces' }
   }
 
-  const cleanExtension = extension.trim().replace(/^@+/, '').toLowerCase()
-  const candidate = `${classifiedNumber.normalized}@${cleanExtension}`
-  const classifiedVpa = classifyUpiHandle(candidate)
-  if (classifiedVpa.kind !== 'vpa') {
-    throw new MathValidationError(
-      'INVALID_UPI_HANDLE',
-      'Invalid UPI handle extension',
-    )
+  if (candidate.includes('@')) {
+    const match = VPA_REGEX.exec(candidate)
+    if (match && match[1] && match[2]) {
+      const prefix = match[1].toLowerCase()
+      const handle = match[2].toLowerCase()
+      const upiId = `${prefix}@${handle}`
+      return {
+        status: 'valid',
+        upiId,
+        prefix,
+        handle,
+        provider: detectUpiProvider(upiId),
+      }
+    }
+
+    const atParts = candidate.split('@')
+    if (atParts.length > 2) {
+      return { status: 'invalid', reason: 'UPI ID can contain only one @' }
+    }
+    const [rawPrefix = '', rawHandle = ''] = atParts
+    if (rawPrefix.length < 2) {
+      return {
+        status: 'invalid',
+        reason: 'Enter at least 2 characters before @ (e.g. naksh@kotak)',
+      }
+    }
+    if (rawHandle.length < 2) {
+      return {
+        status: 'invalid',
+        reason: 'Add a valid bank or app handle after @ (e.g. @kotak, @oksbi)',
+      }
+    }
+    return {
+      status: 'invalid',
+      reason: 'Malformed UPI ID — use format name@bank (letters, digits, ., _, -)',
+    }
   }
 
-  return classifiedVpa.normalized
+  if (candidate.length < 2) {
+    return {
+      status: 'invalid',
+      reason: 'Enter at least 2 characters before picking a @handle',
+    }
+  }
+
+  if (PREFIX_REGEX.test(candidate)) {
+    return {
+      status: 'needs_handle',
+      prefix: candidate.toLowerCase(),
+    }
+  }
+
+  return {
+    status: 'invalid',
+    reason: 'UPI ID prefix may only use letters, digits, ., _, or -',
+  }
 }
 
 /**
- * Resolves a participant's payout handle into a scannable VPA with provider metadata.
- * Existing VPAs (`upiId`) are preserved verbatim without extension overrides;
- * bare 8-10 digit UPI Numbers map cleanly to `<digits>@<extension>` (default `@ybl`).
+ * Validates and normalizes a UPI ID into a strict `<prefix>@<handle>` VPA.
+ * Automatically extracts `pa` when a full `upi://pay?pa=...` link is pasted,
+ * and signals `needs_handle` when a valid prefix has no `@handle` yet.
  */
-export function resolvePayeeVpa(
-  payee: { upiId?: string; upiNumber?: string },
-  extension: string = 'ybl',
-): ResolvedPayeeVpa | null {
-  if (payee.upiId) {
-    const classifiedId = classifyUpiHandle(payee.upiId)
-    if (classifiedId.kind === 'vpa') {
-      return {
-        vpa: classifiedId.normalized,
-        source: 'upi_id',
-        provider: detectUpiProvider(classifiedId.normalized),
-      }
-    }
+export function parseUpiId(input: string): ParsedUpiId {
+  if (typeof input !== 'string') {
+    return { status: 'invalid', reason: 'UPI ID must be a string' }
   }
 
-  if (payee.upiNumber) {
-    const classifiedNum = classifyUpiHandle(payee.upiNumber)
-    if (classifiedNum.kind === 'upi_number') {
-      const vpa = resolveUpiNumberToVpa(classifiedNum.normalized, extension)
-      return {
-        vpa,
-        source: 'upi_number',
-        rawNumber: classifiedNum.normalized,
-        provider: detectUpiProvider(vpa),
-      }
-    }
+  const trimmed = input.trim()
+  if (trimmed.length === 0) {
+    return { status: 'empty' }
   }
 
-  return null
+  if (/^upi:\/\//i.test(trimmed)) {
+    const queryIdx = trimmed.indexOf('?')
+    if (queryIdx === -1) {
+      return { status: 'invalid', reason: 'UPI link is missing query parameters' }
+    }
+    const params = new URLSearchParams(trimmed.slice(queryIdx + 1))
+    const rawPa = params.get('pa')?.trim() ?? ''
+    if (rawPa.length === 0 || /^upi:\/\//i.test(rawPa)) {
+      return {
+        status: 'invalid',
+        reason: 'UPI link does not contain a valid pa handle',
+      }
+    }
+    return classifyCandidate(rawPa)
+  }
+
+  return classifyCandidate(trimmed)
+}
+
+/**
+ * Validates an optional UPI ID input before submission. Empty input succeeds
+ * with `upiId: undefined`; incomplete prefixes or malformed strings fail with
+ * an explicit message.
+ */
+export function validateOptionalUpiId(
+  input: string,
+): { ok: true; upiId?: string } | { ok: false; message: string } {
+  const parsed = parseUpiId(input)
+  if (parsed.status === 'empty') {
+    return { ok: true, upiId: undefined }
+  }
+  if (parsed.status === 'valid') {
+    return { ok: true, upiId: parsed.upiId }
+  }
+  if (parsed.status === 'needs_handle') {
+    return {
+      ok: false,
+      message:
+        'Select a @bank/app extension from the dropdown or enter a full UPI ID.',
+    }
+  }
+  return { ok: false, message: parsed.reason }
 }
 
 /**
@@ -297,13 +269,17 @@ export function buildUpiPaymentLinks(
 ): UpiPaymentLinks {
   assertPositivePaise(params.amountPaise, 'amountPaise')
 
-  const classified = classifyUpiHandle(params.vpa)
-  if (classified.kind === 'invalid') {
-    throw new MathValidationError('INVALID_UPI_HANDLE', classified.reason)
+  const parsed = parseUpiId(params.vpa)
+  if (parsed.status !== 'valid') {
+    throw new MathValidationError(
+      'INVALID_UPI_HANDLE',
+      parsed.status === 'invalid'
+        ? parsed.reason
+        : 'Valid UPI ID (name@handle) is required',
+    )
   }
 
-  // Verified strictly safe ASCII VPA/number ([a-zA-Z0-9._@-]); keep literal '@'
-  const payeeAddress = classified.normalized
+  const payeeAddress = parsed.upiId
   const cleanName = sanitizeAsciiText(params.payeeName) || 'Kiska Member'
   const cleanNoteRaw = sanitizeAsciiText(params.note ?? 'Kiska Settlement')
   const cleanNote = (cleanNoteRaw || 'Kiska Settlement').slice(

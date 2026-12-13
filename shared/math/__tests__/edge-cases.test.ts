@@ -4,20 +4,17 @@ import {
   buildUpiPaymentLinks,
   calculateItemizedBillPaise,
   calculateItemTaxPaise,
-  classifyUpiHandle,
   computeTripBalances,
   detectUpiProvider,
-  extractVpaFromUpiUri,
   formatPaiseToINR,
   MathValidationError,
   parsePercentToBps,
   parseRupeesToPaise,
-  resolvePayeeVpa,
-  resolveUpiNumberToVpa,
+  parseUpiId,
   simplifyDebts,
   splitAmountPaise,
-  UPI_EXTENSIONS,
   UPI_HANDLE_DIRECTORY,
+  validateOptionalUpiId,
   type BalanceExpenseInput,
   type BalanceParticipantInput,
   type BalanceSettlementInput,
@@ -307,25 +304,106 @@ describe('settlements, retroactive edits, and debt simplification', () => {
   })
 })
 
-describe('UPI handle classification and URI builder', () => {
-  it('classifies valid VPAs, bare UPI numbers, and invalid handles', () => {
-    expect(classifyUpiHandle('  Charan.Kumar@okicici ')).toEqual({
-      kind: 'vpa',
-      normalized: 'charan.kumar@okicici',
+describe('UPI VPA validation, provider detection, and literal-@ URI builder', () => {
+  it('parses valid VPAs, extracts pasted upi:// links, signals needs_handle, and rejects malformed inputs', () => {
+    expect(UPI_HANDLE_DIRECTORY.length).toBeGreaterThanOrEqual(35)
+
+    expect(parseUpiId('')).toEqual({ status: 'empty' })
+    expect(parseUpiId('   ')).toEqual({ status: 'empty' })
+
+    expect(parseUpiId('  Naksh@KOTAK ')).toEqual({
+      status: 'valid',
+      upiId: 'naksh@kotak',
+      prefix: 'naksh',
+      handle: 'kotak',
+      provider: {
+        handle: 'kotak',
+        label: 'Kotak Mahindra Bank',
+        category: 'bank',
+      },
     })
-    expect(classifyUpiHandle('+91 98765 43210')).toEqual({
-      kind: 'upi_number',
-      normalized: '9876543210',
+    expect(parseUpiId('9876543210@ybl')).toEqual({
+      status: 'valid',
+      upiId: '9876543210@ybl',
+      prefix: '9876543210',
+      handle: 'ybl',
+      provider: {
+        handle: 'ybl',
+        label: 'PhonePe (Yes Bank)',
+        category: 'app',
+      },
     })
-    expect(classifyUpiHandle('12345678')).toEqual({
-      kind: 'upi_number',
-      normalized: '12345678',
+    expect(parseUpiId('name.sub_1@oksbi')).toEqual({
+      status: 'valid',
+      upiId: 'name.sub_1@oksbi',
+      prefix: 'name.sub_1',
+      handle: 'oksbi',
+      provider: {
+        handle: 'oksbi',
+        label: 'Google Pay (SBI)',
+        category: 'app',
+      },
     })
-    expect(classifyUpiHandle('12345').kind).toBe('invalid')
-    expect(classifyUpiHandle('bad@@handle').kind).toBe('invalid')
+
+    // Pasted upi:// links extract and validate clean VPA
+    expect(parseUpiId('upi://pay?pa=naksh@kotak&pn=Naksh&cu=INR')).toEqual({
+      status: 'valid',
+      upiId: 'naksh@kotak',
+      prefix: 'naksh',
+      handle: 'kotak',
+      provider: {
+        handle: 'kotak',
+        label: 'Kotak Mahindra Bank',
+        category: 'bank',
+      },
+    })
+    expect(parseUpiId('upi://pay?pa=Naksh%40OKSBI&pn=Naksh&am=498.00')).toMatchObject({
+      status: 'valid',
+      upiId: 'naksh@oksbi',
+    })
+
+    // Bare prefixes (names or digits without @handle) request handle selection
+    expect(parseUpiId('naksh')).toEqual({
+      status: 'needs_handle',
+      prefix: 'naksh',
+    })
+    expect(parseUpiId('9876543210')).toEqual({
+      status: 'needs_handle',
+      prefix: '9876543210',
+    })
+
+    // Malformed strings fail cleanly
+    expect(parseUpiId('@kotak').status).toBe('invalid')
+    expect(parseUpiId('a@@b').status).toBe('invalid')
+    expect(parseUpiId('naksh patel').status).toBe('invalid')
+    expect(parseUpiId('naksh@').status).toBe('invalid')
+    expect(parseUpiId('n').status).toBe('invalid')
+
+    // validateOptionalUpiId enforces full VPA on submit while allowing empty
+    expect(validateOptionalUpiId('')).toEqual({ ok: true, upiId: undefined })
+    expect(validateOptionalUpiId('naksh@kotak')).toEqual({
+      ok: true,
+      upiId: 'naksh@kotak',
+    })
+    expect(validateOptionalUpiId('9876543210').ok).toBe(false)
+    expect(validateOptionalUpiId('naksh').ok).toBe(false)
+    expect(validateOptionalUpiId('bad@@vpa').ok).toBe(false)
+
+    // Provider recognition across Indian banks & apps + custom handle fallback
+    expect(detectUpiProvider('diya@ybl')?.label).toBe('PhonePe (Yes Bank)')
+    expect(detectUpiProvider('charan@oksbi')?.label).toBe('Google Pay (SBI)')
+    expect(detectUpiProvider('arun@sbi')?.label).toBe('State Bank of India')
+    expect(detectUpiProvider('meera@hdfcbank')?.label).toBe('HDFC Bank')
+    expect(detectUpiProvider('kiran@fam')?.label).toBe('FamApp')
+    expect(detectUpiProvider('user@custombank')).toBeNull()
+    expect(parseUpiId('user@custombank')).toMatchObject({
+      status: 'valid',
+      upiId: 'user@custombank',
+      provider: null,
+    })
   })
 
-  it('builds P2P universal and fixed-amount UPI links without forbidden tags or + encoding', () => {
+  it('builds literal-@ P2P universal and fixed-amount UPI links without forbidden tags or + encoding', () => {
     const links = buildUpiPaymentLinks({
       vpa: 'charan@okicici',
       payeeName: 'Charan Kumar',
@@ -340,38 +418,6 @@ describe('UPI handle classification and URI builder', () => {
       /^upi:\/\/pay\?pa=charan@okicici&pn=Charan%20Kumar&am=498\.00&cu=INR&tn=/,
     )
 
-    // Strictly preserve literal '@', no %40, no forbidden merchant parameters or + space encoding
-    for (const uri of [links.universalUri, links.fixedAmountUri]) {
-      expect(uri).not.toContain('%40')
-      expect(uri).not.toContain('+')
-      expect(uri).not.toMatch(/[?&](mc|tr|orgid|mode)=/)
-    }
-    expect(links.universalUri).not.toContain('&am=')
-
-    const tnEncoded = links.fixedAmountUri.split('&tn=')[1]!
-    expect(decodeURIComponent(tnEncoded).length).toBeLessThanOrEqual(50)
-  })
-
-  it('preserves literal @ for naksh@kotak, extracts pasted upi:// links, and recognizes 35+ Indian UPI apps and banks', () => {
-    expect(UPI_HANDLE_DIRECTORY.length).toBeGreaterThanOrEqual(35)
-
-    // Pasted upi://pay?pa=... links extract and validate clean VPA
-    expect(classifyUpiHandle('upi://pay?pa=naksh@kotak&pn=Naksh&cu=INR')).toEqual({
-      kind: 'vpa',
-      normalized: 'naksh@kotak',
-    })
-    expect(
-      classifyUpiHandle('upi://pay?pa=Naksh%40OKSBI&pn=Naksh&am=498.00'),
-    ).toEqual({
-      kind: 'vpa',
-      normalized: 'naksh@oksbi',
-    })
-    expect(
-      extractVpaFromUpiUri('upi://pay?pa=naksh@kotak&pn=Naksh&cu=INR'),
-    ).toBe('naksh@kotak')
-    expect(extractVpaFromUpiUri('9876543210')).toBe('9876543210')
-
-    // Literal '@' in pa= for both universalUri and fixedAmountUri
     const kotakLinks = buildUpiPaymentLinks({
       vpa: 'naksh@kotak',
       payeeName: 'Naksh',
@@ -384,90 +430,32 @@ describe('UPI handle classification and URI builder', () => {
     expect(kotakLinks.fixedAmountUri).toBe(
       'upi://pay?pa=naksh@kotak&pn=Naksh&am=498.00&cu=INR&tn=Kiska%20Settlement',
     )
-    expect(kotakLinks.universalUri.includes('pa=naksh@kotak')).toBe(true)
-    expect(kotakLinks.universalUri.includes('%40')).toBe(false)
-    expect(kotakLinks.fixedAmountUri.includes('%40')).toBe(false)
 
-    // Provider recognition across banks & apps + graceful custom handle fallback
-    expect(detectUpiProvider('naksh@kotak')).toEqual({
-      handle: 'kotak',
-      label: 'Kotak Mahindra Bank',
-      category: 'bank',
-    })
-    expect(detectUpiProvider('diya@ybl')?.label).toBe('PhonePe (Yes Bank)')
-    expect(detectUpiProvider('charan@oksbi')?.label).toBe('Google Pay (SBI)')
-    expect(detectUpiProvider('arun@sbi')?.label).toBe('State Bank of India')
-    expect(detectUpiProvider('meera@hdfcbank')?.label).toBe('HDFC Bank')
-    expect(detectUpiProvider('kiran@fam')?.label).toBe('FamApp')
-    expect(detectUpiProvider('user@custombank')).toBeNull()
-    expect(classifyUpiHandle('user@custombank')).toEqual({
-      kind: 'vpa',
-      normalized: 'user@custombank',
-    })
-  })
-
-  it('resolves saved UPI IDs verbatim and maps 8-10 digit UPI numbers to @ybl / custom extensions with clean P2P URIs', () => {
-    // Full VPA is preserved verbatim with zero extension override
-    expect(resolvePayeeVpa({ upiId: 'Charan@OKSBI' }, 'ybl')).toEqual({
-      vpa: 'charan@oksbi',
-      source: 'upi_id',
-      provider: {
-        handle: 'oksbi',
-        label: 'Google Pay (SBI)',
-        category: 'app',
-      },
-    })
-
-    // Bare 10-digit UPI number defaults to @ybl and supports custom extensions
-    expect(resolvePayeeVpa({ upiNumber: '9923040866' })).toEqual({
-      vpa: '9923040866@ybl',
-      source: 'upi_number',
-      rawNumber: '9923040866',
-      provider: {
-        handle: 'ybl',
-        label: 'PhonePe (Yes Bank)',
-        category: 'app',
-      },
-    })
-    expect(resolvePayeeVpa({ upiNumber: '+91 99230 40866' }, 'kotak')).toEqual({
-      vpa: '9923040866@kotak',
-      source: 'upi_number',
-      rawNumber: '9923040866',
-      provider: {
-        handle: 'kotak',
-        label: 'Kotak Mahindra Bank',
-        category: 'bank',
-      },
-    })
-    expect(resolvePayeeVpa({})).toBeNull()
-
-    expect(resolveUpiNumberToVpa('+91 98765 43210')).toBe('9876543210@ybl')
-    expect(resolveUpiNumberToVpa('9876543210', 'kotak')).toBe('9876543210@kotak')
-    expect(resolveUpiNumberToVpa('12345678', '@OKSBI')).toBe('12345678@oksbi')
-
-    expect(() => resolveUpiNumberToVpa('charan@okicici', 'ybl')).toThrow()
-    expect(() => resolveUpiNumberToVpa('9876543210', 'bad!')).toThrow()
-
-    for (const extension of UPI_EXTENSIONS) {
-      const resolved = resolvePayeeVpa({ upiNumber: '9923040866' }, extension)!
-      const links = buildUpiPaymentLinks({
-        vpa: resolved.vpa,
-        payeeName: 'Diya',
-        amountPaise: 41200,
-        note: 'Kiska Settlement',
-      })
-      expect(links.payeeAddress).toBe(`9923040866@${extension}`)
-      expect(links.universalUri).toBe(
-        `upi://pay?pa=9923040866@${extension}&pn=Diya&cu=INR`,
-      )
-      expect(links.fixedAmountUri).toBe(
-        `upi://pay?pa=9923040866@${extension}&pn=Diya&am=412.00&cu=INR&tn=Kiska%20Settlement`,
-      )
-      expect(links.universalUri).not.toContain('%40')
-      expect(links.fixedAmountUri).not.toContain('%40')
-      expect(links.universalUri).not.toMatch(/[?&](mc|tr|orgid|mode|am)=/)
-      expect(links.fixedAmountUri).not.toMatch(/[?&](mc|tr|orgid|mode)=/)
+    // Strictly preserve literal '@', zero %40, zero +, zero merchant tags
+    for (const uri of [
+      links.universalUri,
+      links.fixedAmountUri,
+      kotakLinks.universalUri,
+      kotakLinks.fixedAmountUri,
+    ]) {
+      expect(uri).not.toContain('%40')
+      expect(uri).not.toContain('+')
+      expect(uri).not.toMatch(/[?&](mc|tr|orgid|mode)=/)
     }
+    expect(links.universalUri).not.toContain('&am=')
+    expect(kotakLinks.universalUri).not.toContain('&am=')
+
+    const tnEncoded = links.fixedAmountUri.split('&tn=')[1]!
+    expect(decodeURIComponent(tnEncoded).length).toBeLessThanOrEqual(50)
+
+    // Bare prefixes without @handle are rejected by buildUpiPaymentLinks
+    expect(() =>
+      buildUpiPaymentLinks({
+        vpa: '9876543210',
+        payeeName: 'Diya',
+        amountPaise: 10000,
+      }),
+    ).toThrow()
   })
 
   it('stress-tests 12-friend trip with 15 mixed-GST items, surcharge/discount, ₹9,99,999.99 bill, repayments, and downward edit', () => {
