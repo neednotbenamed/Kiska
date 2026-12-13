@@ -13,3 +13,5 @@ skills-lock.json
 .agents/
 .claude/
 .local-notes/
+.vercel
+.env*

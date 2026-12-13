@@ -3,7 +3,7 @@
 Kiska tracks shared group trip expenses in INR across equal splits, participant subsets, and itemized restaurant receipts with per-dish GST. Groups compute exact paise balances inside live rooms and settle remaining debts with camera-scannable UPI QR codes.
 
 Stack: React, TypeScript, Tailwind CSS, Convex.
-Live app: pending deployment.
+Live app: https://kiska-app.vercel.app
 
 ## Database schema
 
