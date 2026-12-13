@@ -1,5 +1,7 @@
 import { v } from 'convex/values'
+import { computeSettlementProgress } from '../shared/math'
 import { mutation, query } from './_generated/server'
+import { CANONICAL_DEMO_CODE } from './demo'
 import { hashPin } from './lib/crypto'
 import {
   createSessionForParticipant,
@@ -127,8 +129,15 @@ export const getTripsSummaryByCodes = query({
           .withIndex('by_code', (q) => q.eq('code', code))
           .unique()
         if (!trip) return null
+        if (trip.isDemo && trip.code !== CANONICAL_DEMO_CODE) {
+          return null
+        }
 
         const ledger = await loadTripLedgerData(ctx, trip)
+        const progress = computeSettlementProgress(
+          ledger.dashboard.simplifiedTransfers,
+          ledger.settlements,
+        )
         return {
           code: trip.code,
           name: trip.name,
@@ -137,6 +146,8 @@ export const getTripsSummaryByCodes = query({
           participantCount: ledger.sanitizedParticipants.length,
           totalTripSpendPaise: ledger.dashboard.totalTripSpendPaise,
           remainingTransfersCount: ledger.dashboard.simplifiedTransfers.length,
+          settledPaise: progress.settledPaise,
+          totalToSettlePaise: progress.totalPoolPaise,
         }
       }),
     )
