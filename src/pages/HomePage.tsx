@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery } from 'convex/react'
 import {
@@ -11,16 +11,15 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
-  classifyUpiHandle,
-  extractVpaFromUpiUri,
   formatPaiseToINR,
+  validateOptionalUpiId,
 } from '../../shared/math'
 import { api } from '../../convex/_generated/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { UpiFieldHint } from '@/components/kiska/UpiFieldHint'
+import { UpiIdInput } from '@/components/kiska/UpiIdInput'
 import { useRecentRooms } from '@/hooks/useRecentRooms'
 import { saveRoomSessionToken } from '@/hooks/useRoomSession'
 import {
@@ -44,6 +43,7 @@ export default function HomePage() {
   const [hostName, setHostName] = useState('')
   const [upiInput, setUpiInput] = useState('')
   const [pin, setPin] = useState('')
+  const [upiSubmitError, setUpiSubmitError] = useState<string | null>(null)
   const [createError, setCreateError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
 
@@ -51,15 +51,10 @@ export default function HomePage() {
   const [joinError, setJoinError] = useState<string | null>(null)
   const [launchingDemo, setLaunchingDemo] = useState(false)
 
-  const upiPreview = useMemo(() => {
-    const trimmed = upiInput.trim()
-    if (!trimmed) return null
-    return classifyUpiHandle(trimmed)
-  }, [upiInput])
-
   const handleCreateRoom = async (e: React.FormEvent) => {
     e.preventDefault()
     setCreateError(null)
+    setUpiSubmitError(null)
 
     if (!tripName.trim()) {
       setCreateError('Enter a trip name')
@@ -73,8 +68,9 @@ export default function HomePage() {
       setCreateError('Enter a 4-digit numeric PIN')
       return
     }
-    if (upiPreview && upiPreview.kind === 'invalid') {
-      setCreateError(upiPreview.reason)
+    const upiCheck = validateOptionalUpiId(upiInput)
+    if (!upiCheck.ok) {
+      setUpiSubmitError(upiCheck.message)
       return
     }
 
@@ -84,7 +80,7 @@ export default function HomePage() {
         name: tripName,
         hostName,
         pin,
-        upiHandle: upiInput.trim() ? upiInput.trim() : undefined,
+        upiId: upiCheck.upiId,
       })
       saveRoomSessionToken(created.code, created.sessionToken)
       addRecentRoom(created.code)
@@ -211,20 +207,19 @@ export default function HomePage() {
                   />
                 </div>
 
-                <div className="flex flex-col gap-1.5 sm:col-span-2">
-                  <Label htmlFor="create-host-upi" className="text-sm font-semibold text-[#141413]">
-                    UPI ID or 10-digit UPI Number <span className="font-normal text-[#141413]/60">(optional)</span>
-                  </Label>
-                  <Input
+                <div className="sm:col-span-2">
+                  <UpiIdInput
                     id="create-host-upi"
+                    label="UPI ID"
+                    optional
                     value={upiInput}
-                    onChange={(e) =>
-                      setUpiInput(extractVpaFromUpiUri(e.target.value))
-                    }
-                    placeholder="aarav@okaxis, naksh@kotak, or 9876543210"
-                    className="h-11 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] text-base"
+                    onChange={(next) => {
+                      setUpiInput(next)
+                      if (upiSubmitError) setUpiSubmitError(null)
+                    }}
+                    submitError={upiSubmitError}
+                    inputClassName="text-base"
                   />
-                  <UpiFieldHint preview={upiPreview} onSelect={setUpiInput} />
                 </div>
               </div>
             </div>

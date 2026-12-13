@@ -2,13 +2,13 @@ import { useMemo, useState } from 'react'
 import { useAction, useMutation } from 'convex/react'
 import { Eye, KeyRound, UserCheck, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
-import { classifyUpiHandle, extractVpaFromUpiUri } from '../../../../shared/math'
+import { validateOptionalUpiId } from '../../../../shared/math'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { UpiFieldHint } from '@/components/kiska/UpiFieldHint'
+import { UpiIdInput } from '@/components/kiska/UpiIdInput'
 import { extractErrorCode, extractErrorMessage, formatRoomKey } from '@/lib/format'
 import type { WorkspaceParticipant, WorkspaceTrip } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -58,18 +58,15 @@ export function RoomEntryGate({
   const [pin, setPin] = useState('')
   const [name, setName] = useState('')
   const [upiInput, setUpiInput] = useState('')
+  const [upiSubmitError, setUpiSubmitError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-
-  const upiPreview = useMemo(() => {
-    const trimmed = upiInput.trim()
-    return trimmed ? classifyUpiHandle(trimmed) : null
-  }, [upiInput])
 
   const resetForm = () => {
     setPin('')
     setName('')
     setUpiInput('')
+    setUpiSubmitError(null)
     setError(null)
   }
 
@@ -88,6 +85,7 @@ export function RoomEntryGate({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
+    setUpiSubmitError(null)
 
     if (!/^\d{4}$/.test(pin)) {
       setError('Enter a 4-digit numeric PIN')
@@ -107,11 +105,16 @@ export function RoomEntryGate({
       }
 
       if (mode.kind === 'claim') {
+        const upiCheck = validateOptionalUpiId(upiInput)
+        if (!upiCheck.ok) {
+          setUpiSubmitError(upiCheck.message)
+          return
+        }
         const res = await joinOrClaim({
           code: trip.code,
           name: mode.participant.name,
           pin,
-          upiHandle: upiInput.trim() ? upiInput.trim() : undefined,
+          upiId: upiCheck.upiId,
         })
         onAuthenticated(res.sessionToken)
         return
@@ -122,15 +125,16 @@ export function RoomEntryGate({
           setError('Enter your name')
           return
         }
-        if (upiPreview && upiPreview.kind === 'invalid') {
-          setError(upiPreview.reason)
+        const upiCheck = validateOptionalUpiId(upiInput)
+        if (!upiCheck.ok) {
+          setUpiSubmitError(upiCheck.message)
           return
         }
         const res = await joinOrClaim({
           code: trip.code,
           name,
           pin,
-          upiHandle: upiInput.trim() ? upiInput.trim() : undefined,
+          upiId: upiCheck.upiId,
         })
         onAuthenticated(res.sessionToken)
       }
@@ -315,22 +319,17 @@ export function RoomEntryGate({
                 )}
 
                 {(mode.kind === 'claim' || mode.kind === 'join') && (
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="gate-upi" className="text-sm font-semibold">
-                      UPI ID or 10-digit UPI Number{' '}
-                      <span className="font-normal text-[#141413]/60">(optional)</span>
-                    </Label>
-                    <Input
-                      id="gate-upi"
-                      value={upiInput}
-                      onChange={(e) =>
-                        setUpiInput(extractVpaFromUpiUri(e.target.value))
-                      }
-                      placeholder="name@okicici, name@kotak, or 9876543210"
-                      className="h-11 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF]"
-                    />
-                    <UpiFieldHint preview={upiPreview} onSelect={setUpiInput} />
-                  </div>
+                  <UpiIdInput
+                    id="gate-upi"
+                    label="UPI ID"
+                    optional
+                    value={upiInput}
+                    onChange={(next) => {
+                      setUpiInput(next)
+                      if (upiSubmitError) setUpiSubmitError(null)
+                    }}
+                    submitError={upiSubmitError}
+                  />
                 )}
 
                 <div className="flex flex-col gap-1.5">

@@ -1,5 +1,5 @@
 import { ArrowRight, Check, Copy, QrCode } from 'lucide-react'
-import { formatPaiseToINR, resolvePayeeVpa } from '../../../../shared/math'
+import { formatPaiseToINR, parseUpiId } from '../../../../shared/math'
 import { Button } from '@/components/ui/button'
 import type { WorkspaceParticipant, WorkspaceTransfer } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -24,24 +24,22 @@ function getTransferSubtitle(
   role: TransferRole,
   recipient?: WorkspaceParticipant,
 ): string {
-  const resolved = recipient ? resolvePayeeVpa(recipient) : null
+  const parsed = recipient?.upiId ? parseUpiId(recipient.upiId) : null
   if (role === 'receive') {
-    if (!resolved) return 'Add your UPI ID in Friends to display a receive QR'
-    if (resolved.source === 'upi_number') {
-      return `Receive via ${resolved.vpa} (from ${resolved.rawNumber})`
+    if (!parsed || parsed.status !== 'valid') {
+      return 'Add your UPI ID in Friends to display a receive QR'
     }
-    return resolved.provider
-      ? `Receive via ${resolved.vpa} · ${resolved.provider.label}`
-      : `Receive via ${resolved.vpa}`
+    return parsed.provider
+      ? `Receive via ${parsed.upiId} · ${parsed.provider.label}`
+      : `Receive via ${parsed.upiId}`
   }
 
-  if (!resolved) return 'No UPI details saved yet'
-  if (resolved.source === 'upi_number') {
-    return `UPI QR: ${resolved.vpa} (from ${resolved.rawNumber})`
+  if (!parsed || parsed.status !== 'valid') {
+    return 'No UPI ID saved yet'
   }
-  return resolved.provider
-    ? `UPI ID: ${resolved.vpa} · ${resolved.provider.label}`
-    : `UPI ID: ${resolved.vpa}`
+  return parsed.provider
+    ? `UPI ID: ${parsed.upiId} · ${parsed.provider.label}`
+    : `UPI ID: ${parsed.upiId}`
 }
 
 export function TransferCard({

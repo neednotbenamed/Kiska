@@ -1,15 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useAction, useMutation } from 'convex/react'
 import { KeyRound, RotateCcw, Trash2, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
-import { classifyUpiHandle, extractVpaFromUpiUri } from '../../../../shared/math'
+import { validateOptionalUpiId } from '../../../../shared/math'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ResponsiveSheet } from '@/components/kiska/ResponsiveSheet'
-import { UpiFieldHint } from '@/components/kiska/UpiFieldHint'
+import { UpiIdInput } from '@/components/kiska/UpiIdInput'
 import { extractErrorMessage } from '@/lib/format'
 import type { WorkspaceParticipant, WorkspaceTrip } from '@/lib/types'
 
@@ -47,12 +47,12 @@ function ManageFriendsInner({
 
   const [newName, setNewName] = useState('')
   const [newUpi, setNewUpi] = useState('')
+  const [newUpiError, setNewUpiError] = useState<string | null>(null)
   const [addError, setAddError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
 
-  const [myUpi, setMyUpi] = useState(
-    () => currentParticipant?.upiId ?? currentParticipant?.upiNumber ?? '',
-  )
+  const [myUpi, setMyUpi] = useState(() => currentParticipant?.upiId ?? '')
+  const [myUpiError, setMyUpiError] = useState<string | null>(null)
   const [myPin, setMyPin] = useState('')
   const [upiError, setUpiError] = useState<string | null>(null)
   const [savingUpi, setSavingUpi] = useState(false)
@@ -61,19 +61,10 @@ function ManageFriendsInner({
     useState<Id<'participants'> | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
-  const newUpiPreview = useMemo(() => {
-    const trimmed = newUpi.trim()
-    return trimmed ? classifyUpiHandle(trimmed) : null
-  }, [newUpi])
-
-  const myUpiPreview = useMemo(() => {
-    const trimmed = myUpi.trim()
-    return trimmed ? classifyUpiHandle(trimmed) : null
-  }, [myUpi])
-
   const handleAddFriend = async (e: React.FormEvent) => {
     e.preventDefault()
     setAddError(null)
+    setNewUpiError(null)
     if (!sessionToken) {
       setAddError('Sign in to add friends')
       return
@@ -82,8 +73,9 @@ function ManageFriendsInner({
       setAddError('Enter a name')
       return
     }
-    if (newUpiPreview && newUpiPreview.kind === 'invalid') {
-      setAddError(newUpiPreview.reason)
+    const upiCheck = validateOptionalUpiId(newUpi)
+    if (!upiCheck.ok) {
+      setNewUpiError(upiCheck.message)
       return
     }
 
@@ -93,7 +85,7 @@ function ManageFriendsInner({
         code: trip.code,
         sessionToken,
         name: newName,
-        upiHandle: newUpi.trim() ? newUpi.trim() : undefined,
+        upiId: upiCheck.upiId,
       })
       toast.success(`Added ${res.participant.name}`)
       setNewName('')
@@ -108,9 +100,11 @@ function ManageFriendsInner({
   const handleSaveMyUpi = async (e: React.FormEvent) => {
     e.preventDefault()
     setUpiError(null)
+    setMyUpiError(null)
     if (!sessionToken || !currentParticipant) return
-    if (myUpiPreview && myUpiPreview.kind === 'invalid') {
-      setUpiError(myUpiPreview.reason)
+    const upiCheck = validateOptionalUpiId(myUpi)
+    if (!upiCheck.ok) {
+      setMyUpiError(upiCheck.message)
       return
     }
     if (!trip.isDemo && !/^\d{4}$/.test(myPin)) {
@@ -124,7 +118,7 @@ function ManageFriendsInner({
         code: trip.code,
         sessionToken,
         pin: trip.isDemo ? undefined : myPin,
-        upiHandle: myUpi.trim(),
+        upiId: upiCheck.upiId ?? '',
       })
       setMyPin('')
       toast.success('Updated payout UPI details')
@@ -220,11 +214,7 @@ function ManageFriendsInner({
                     </div>
 
                     <p className="mt-0.5 text-xs text-[#141413]/65 tabular-nums">
-                      {p.upiId
-                        ? `VPA: ${p.upiId}`
-                        : p.upiNumber
-                          ? `UPI Number: ${p.upiNumber}`
-                          : 'UPI not set'}
+                      {p.upiId ? `UPI ID: ${p.upiId}` : 'UPI not set'}
                     </p>
                   </div>
 
@@ -298,7 +288,7 @@ function ManageFriendsInner({
               Adds an unclaimed profile mid-trip without modifying past expense snapshots.
             </p>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-3">
               <div className="flex flex-col gap-1">
                 <Label htmlFor="manual-friend-name" className="text-xs font-semibold">
                   Name
@@ -309,27 +299,22 @@ function ManageFriendsInner({
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="Diya"
                   maxLength={60}
-                  className="h-10 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF]"
+                  className="h-11 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF]"
                 />
               </div>
 
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="manual-friend-upi" className="text-xs font-semibold">
-                  UPI ID or 10-digit Number (optional)
-                </Label>
-                <Input
-                  id="manual-friend-upi"
-                  value={newUpi}
-                  onChange={(e) =>
-                    setNewUpi(extractVpaFromUpiUri(e.target.value))
-                  }
-                  placeholder="9876543210 or name@kotak"
-                  className="h-10 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF]"
-                />
-              </div>
+              <UpiIdInput
+                id="manual-friend-upi"
+                label="UPI ID"
+                optional
+                value={newUpi}
+                onChange={(next) => {
+                  setNewUpi(next)
+                  if (newUpiError) setNewUpiError(null)
+                }}
+                submitError={newUpiError}
+              />
             </div>
-
-            <UpiFieldHint preview={newUpiPreview} onSelect={setNewUpi} />
 
             {addError && (
               <p role="alert" className="text-xs font-semibold text-[#C2412D]">
@@ -365,19 +350,18 @@ function ManageFriendsInner({
                 : 'PIN verification prevents peers from changing your payout QR.'}
             </p>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="my-upi-input" className="text-xs font-semibold">
-                UPI ID or 10-digit UPI Number
-              </Label>
-              <Input
-                id="my-upi-input"
-                value={myUpi}
-                onChange={(e) => setMyUpi(extractVpaFromUpiUri(e.target.value))}
-                placeholder="name@okicici, name@kotak, or 9876543210"
-                className="h-10 rounded-[8px] border-[#E6E4DD] bg-[#FAF9F6]"
-              />
-              <UpiFieldHint preview={myUpiPreview} onSelect={setMyUpi} />
-            </div>
+            <UpiIdInput
+              id="my-upi-input"
+              label="UPI ID"
+              optional
+              value={myUpi}
+              onChange={(next) => {
+                setMyUpi(next)
+                if (myUpiError) setMyUpiError(null)
+              }}
+              submitError={myUpiError}
+              inputClassName="bg-[#FAF9F6]"
+            />
 
             {!trip.isDemo && (
               <div className="flex flex-col gap-1">
