@@ -294,10 +294,11 @@ describe('Convex expenses, settlements, and Arunachal demo seeder', () => {
     expect(byName.get('Charan')).toBe(49800)
     expect(byName.get('Diya')).toBe(-87400)
 
-    // Demo room allows switching perspective without PIN for claimed profiles
-    const switched = await t.mutation(api.auth.switchDemoPerspective, {
+    // Switching demo member uses real PIN verification ("1111")
+    const switched = await t.action(api.auth.loginWithPin, {
       code: demo1.code,
       participantId: bhavya._id,
+      pin: '1111',
     })
     expect(switched.participant.name).toBe('Bhavya')
 

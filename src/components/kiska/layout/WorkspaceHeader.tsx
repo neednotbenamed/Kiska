@@ -14,11 +14,9 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../../../../convex/_generated/api'
-import type { Id } from '../../../../convex/_generated/dataModel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { RollingLabelButton } from '@/components/kiska/motion/RollingLabelButton'
-import { SlidingSegmentedControl } from '@/components/kiska/motion/SlidingSegmentedControl'
 import { buildRoomShareUrl, copyTextToClipboard } from '@/lib/clipboard'
 import { extractErrorMessage, formatRoomKey } from '@/lib/format'
 import type { WorkspaceParticipant, WorkspaceTrip } from '@/lib/types'
@@ -26,7 +24,6 @@ import { cn } from '@/lib/utils'
 
 interface WorkspaceHeaderProps {
   trip: WorkspaceTrip
-  participants: WorkspaceParticipant[]
   currentParticipant: WorkspaceParticipant | null
   sessionToken?: string
   expenseCount: number
@@ -34,7 +31,7 @@ interface WorkspaceHeaderProps {
   onOpenSwitchUser: () => void
   onOpenManageFriends: () => void
   onOpenAddExpense: () => void
-  onDemoPerspectiveSwitched: (token: string) => void
+  onDemoReset: (token: string) => void
 }
 
 interface SettlementStatusMeta {
@@ -116,7 +113,6 @@ function TripTitleEditor({
 
 export function WorkspaceHeader({
   trip,
-  participants,
   currentParticipant,
   sessionToken,
   expenseCount,
@@ -124,24 +120,15 @@ export function WorkspaceHeader({
   onOpenSwitchUser,
   onOpenManageFriends,
   onOpenAddExpense,
-  onDemoPerspectiveSwitched,
+  onDemoReset,
 }: WorkspaceHeaderProps) {
   const updateTripName = useMutation(api.trips.updateTripName)
-  const switchDemo = useMutation(api.auth.switchDemoPerspective)
   const resetDemo = useMutation(api.demo.resetArunachalDemoTrip)
 
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState(trip.name)
   const [savingTitle, setSavingTitle] = useState(false)
   const [resettingDemo, setResettingDemo] = useState(false)
-  const [pendingSwitch, setPendingSwitch] = useState<{
-    fromId: string | undefined
-    toId: string
-  } | null>(null)
-
-  if (pendingSwitch && currentParticipant?._id !== pendingSwitch.fromId) {
-    setPendingSwitch(null)
-  }
 
   const handleCopyCode = async () => {
     const ok = await copyTextToClipboard(formatRoomKey(trip.code))
@@ -181,31 +168,11 @@ export function WorkspaceHeader({
     }
   }
 
-  const handleDemoSwitch = async (nextParticipantId: string) => {
-    const activeNow = pendingSwitch?.toId ?? currentParticipant?._id
-    if (nextParticipantId === activeNow) return
-    setPendingSwitch({
-      fromId: currentParticipant?._id,
-      toId: nextParticipantId,
-    })
-    try {
-      const res = await switchDemo({
-        code: trip.code,
-        participantId: nextParticipantId as Id<'participants'>,
-      })
-      onDemoPerspectiveSwitched(res.sessionToken)
-    } catch (err) {
-      setPendingSwitch(null)
-      toast.error(extractErrorMessage(err, 'Could not switch perspective'))
-    }
-  }
-
   const handleResetDemo = async () => {
     try {
       setResettingDemo(true)
-      setPendingSwitch(null)
       const res = await resetDemo({})
-      onDemoPerspectiveSwitched(res.sessionToken)
+      onDemoReset(res.sessionToken)
       toast.success('Demo reset to initial state', { duration: 1500 })
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Could not reset demo room'))
@@ -219,11 +186,6 @@ export function WorkspaceHeader({
     expenseCount,
     remainingTransfersCount,
   )
-  const activeDemoId = pendingSwitch?.toId ?? currentParticipant?._id ?? ''
-  const demoOptions = participants.map((p) => ({
-    value: p._id,
-    label: p.name,
-  }))
   const canEditTitle = Boolean(editingTitle && currentParticipant && sessionToken)
 
   return (
@@ -479,28 +441,23 @@ export function WorkspaceHeader({
           </div>
         </div>
 
-        {/* Demo Mode Perspective Switcher */}
+        {/* Demo Room Bar */}
         {trip.isDemo && (
           <div className="border-t border-[#E6E4DD] bg-[#F3F1EA]">
-            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6 md:flex-nowrap">
-              <div className="order-1 flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1 md:mr-auto md:flex-initial">
-                <span className="label-kicker">
-                  Demo mode · Perspective switcher
-                </span>
-                <span
-                  data-testid="demo-pin-cue"
-                  className="text-xs text-ink-muted tabular-nums"
-                >
-                  Demo PIN: 1111
-                </span>
-              </div>
+            <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
+              <p
+                data-testid="demo-pin-cue"
+                className="min-w-0 flex-1 text-xs font-medium text-ink-muted tabular-nums"
+              >
+                Interactive demo · PIN 1111 (use Switch in header to change member)
+              </p>
 
               <Button
                 type="button"
                 variant="outline"
                 disabled={resettingDemo}
                 onClick={handleResetDemo}
-                className="order-2 min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-medium text-[#141413] hover:bg-[#FAF9F6] md:order-3 md:min-h-[36px]"
+                className="min-h-[44px] shrink-0 rounded-[8px] border-[#E6E4DD] bg-[#FFFFFF] px-3 text-xs font-medium text-[#141413] hover:bg-[#FAF9F6] md:min-h-[36px]"
               >
                 <RotateCcw
                   className="mr-2 size-4 text-ink-secondary"
@@ -508,18 +465,6 @@ export function WorkspaceHeader({
                 />
                 {resettingDemo ? 'Resetting...' : 'Reset demo'}
               </Button>
-
-              <div className="order-3 w-full md:order-2 md:w-auto">
-                <SlidingSegmentedControl
-                  ariaLabel="Demo friend perspective switcher"
-                  roleMode="group"
-                  indicatorTone="charcoal"
-                  className="w-fit max-w-full overflow-x-auto bg-[#FFFFFF]"
-                  value={activeDemoId}
-                  onChange={handleDemoSwitch}
-                  options={demoOptions}
-                />
-              </div>
             </div>
           </div>
         )}
