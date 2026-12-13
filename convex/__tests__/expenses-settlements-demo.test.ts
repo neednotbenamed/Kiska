@@ -3,7 +3,7 @@ import { ConvexError } from 'convex/values'
 import { describe, expect, it } from 'vitest'
 import { api } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
-import { createBackendTest } from '../../tests/convexHelpers'
+import { assertNoSecretFields, createBackendTest } from '../../tests/convexHelpers'
 
 async function expectConvexErrorCode(
   promise: Promise<unknown>,
@@ -199,6 +199,89 @@ describe('Convex expenses, settlements, and Arunachal demo seeder', () => {
     expect(ws!.trip.isDemo).toBe(true)
     expect(ws!.dashboard.totalTripSpendPaise).toBe(241000)
     expect(ws!.dashboard.simplifiedTransfers).toHaveLength(3)
+    assertNoSecretFields(ws)
+
+    const aarav = ws!.participants.find((p) => p.name === 'Aarav')!
+    const bhavya = ws!.participants.find((p) => p.name === 'Bhavya')!
+    const charan = ws!.participants.find((p) => p.name === 'Charan')!
+    const diya = ws!.participants.find((p) => p.name === 'Diya')!
+
+    expect(ws!.trip.hostParticipantId).toBe(charan._id)
+    expect(charan.role).toBe('host')
+    expect(aarav.role).toBe('member')
+    expect(bhavya.role).toBe('member')
+    expect(diya.role).toBe('member')
+    expect(bhavya.upiId).toBe('bhavya@kotak')
+    expect(diya.upiId).toBe('diya@ybl')
+
+    const rawMembers = await t.run(async (ctx) =>
+      ctx.db
+        .query('participants')
+        .withIndex('by_trip', (q) => q.eq('tripId', demo1.tripId))
+        .collect(),
+    )
+    expect(new Set(rawMembers.map((m) => m.passcodeSalt)).size).toBe(4)
+
+    // Real salted PIN "1111" verification works inside ARUN26; wrong PINs reject
+    await expectConvexErrorCode(
+      t.action(api.auth.loginWithPin, {
+        code: 'ARUN26',
+        participantId: charan._id,
+        pin: '9999',
+      }),
+      'INVALID_PIN',
+    )
+    await expectConvexErrorCode(
+      t.action(api.auth.loginWithPin, {
+        code: 'ARUN26',
+        participantId: charan._id,
+        pin: '1234',
+      }),
+      'INVALID_PIN',
+    )
+    const pinLogin = await t.action(api.auth.loginWithPin, {
+      code: 'ARUN26',
+      participantId: charan._id,
+      pin: '1111',
+    })
+    expect(pinLogin.participant._id).toBe(charan._id)
+
+    // UPI payout update inside ARUN26 enforces real PIN verification ("1111")
+    await expectConvexErrorCode(
+      t.action(api.participants.updateOwnUpiDetails, {
+        code: 'ARUN26',
+        sessionToken: pinLogin.sessionToken,
+        upiId: 'charan@kotak',
+      }),
+      'PIN_REQUIRED',
+    )
+    await expectConvexErrorCode(
+      t.action(api.participants.updateOwnUpiDetails, {
+        code: 'ARUN26',
+        sessionToken: pinLogin.sessionToken,
+        pin: '9999',
+        upiId: 'charan@kotak',
+      }),
+      'INVALID_PIN',
+    )
+    const upiUpdated = await t.action(api.participants.updateOwnUpiDetails, {
+      code: 'ARUN26',
+      sessionToken: pinLogin.sessionToken,
+      pin: '1111',
+      upiId: 'charan@kotak',
+    })
+    expect(upiUpdated.participant.upiId).toBe('charan@kotak')
+
+    // Host (Charan) can reset another member's PIN -> member becomes unclaimed
+    const afterHostReset = await t.mutation(
+      api.participants.hostResetParticipantPin,
+      {
+        code: 'ARUN26',
+        sessionToken: pinLogin.sessionToken,
+        targetParticipantId: diya._id,
+      },
+    )
+    expect(afterHostReset.participant.isClaimed).toBe(false)
 
     const byName = new Map(
       ws!.participants.map((p) => [
@@ -211,23 +294,28 @@ describe('Convex expenses, settlements, and Arunachal demo seeder', () => {
     expect(byName.get('Charan')).toBe(49800)
     expect(byName.get('Diya')).toBe(-87400)
 
-    const bhavya = ws!.participants.find((p) => p.name === 'Bhavya')!
-    const charan = ws!.participants.find((p) => p.name === 'Charan')!
-    const diya = ws!.participants.find((p) => p.name === 'Diya')!
-    expect(bhavya.upiId).toBe('bhavya@kotak')
-    expect(diya.upiId).toBe('diya@ybl')
-
-    // Demo room allows switching perspective without PIN
+    // Demo room allows switching perspective without PIN for claimed profiles
     const switched = await t.mutation(api.auth.switchDemoPerspective, {
       code: demo1.code,
-      participantId: diya._id,
+      participantId: bhavya._id,
     })
-    expect(switched.participant.name).toBe('Diya')
+    expect(switched.participant.name).toBe('Bhavya')
+
+    // Host-reset member (Diya) can reclaim cleanly with a new PIN
+    const reclaimedDiya = await t.mutation(
+      api.participants.joinOrClaimParticipant,
+      {
+        code: 'ARUN26',
+        name: 'Diya',
+        pin: '5678',
+      },
+    )
+    expect(reclaimedDiya.participantId).toBe(diya._id)
 
     // Partial ₹300 repayment updates getDemoSummary live
     await t.mutation(api.settlements.recordSettlement, {
       code: 'ARUN26',
-      sessionToken: switched.sessionToken,
+      sessionToken: reclaimedDiya.sessionToken,
       fromParticipantId: diya._id,
       toParticipantId: charan._id,
       amountPaise: 30000,
@@ -295,9 +383,23 @@ describe('Convex expenses, settlements, and Arunachal demo seeder', () => {
       sessionToken: resetRes.sessionToken,
     })
     expect(wsAfterReset!.currentParticipant?.name).toBe('Charan')
+    expect(wsAfterReset!.currentParticipant?.role).toBe('host')
+    expect(wsAfterReset!.trip.hostParticipantId).toBe(
+      wsAfterReset!.currentParticipant?._id,
+    )
     expect(wsAfterReset!.settlements).toHaveLength(0)
     expect(wsAfterReset!.expenses).toHaveLength(3)
     expect(wsAfterReset!.participants).toHaveLength(4)
+    expect(wsAfterReset!.participants.every((p) => p.isClaimed)).toBe(true)
+    const diyaAfterReset = wsAfterReset!.participants.find(
+      (p) => p.name === 'Diya',
+    )!
+    const diyaLoginAfterReset = await t.action(api.auth.loginWithPin, {
+      code: 'ARUN26',
+      participantId: diyaAfterReset._id,
+      pin: '1111',
+    })
+    expect(diyaLoginAfterReset.participant.name).toBe('Diya')
   })
 
   it('enforces settlement authorization, cross-room isolation, and repayment guards', async () => {

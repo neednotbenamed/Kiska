@@ -27,9 +27,9 @@ const ARUNACHAL_DEMO_SEED = {
   code: CANONICAL_DEMO_CODE,
   name: ARUNACHAL_DEMO_NAME,
   members: [
-    { id: 'aarav', name: 'Aarav', upiId: 'aarav@okaxis', role: 'host' as const },
+    { id: 'aarav', name: 'Aarav', upiId: 'aarav@okaxis', role: 'member' as const },
     { id: 'bhavya', name: 'Bhavya', upiId: 'bhavya@kotak', role: 'member' as const },
-    { id: 'charan', name: 'Charan', upiId: 'charan@oksbi', role: 'member' as const },
+    { id: 'charan', name: 'Charan', upiId: 'charan@oksbi', role: 'host' as const },
     { id: 'diya', name: 'Diya', upiId: 'diya@ybl', role: 'member' as const },
   ],
   momos: {
@@ -202,13 +202,12 @@ async function seedArunachalDemoLedger(
   hostId: Id<'participants'>
   charanId: Id<'participants'>
 }> {
-  const { hashHex, saltHex } = await hashPin('1234')
-
   const memberIdMap = new Map<string, Id<'participants'>>()
   const orderedIds: Id<'participants'>[] = []
 
   for (let i = 0; i < ARUNACHAL_DEMO_SEED.members.length; i += 1) {
     const member = ARUNACHAL_DEMO_SEED.members[i]!
+    const { hashHex, saltHex } = await hashPin('1111')
     const participantId = await ctx.db.insert('participants', {
       tripId,
       name: member.name,
@@ -226,20 +225,20 @@ async function seedArunachalDemoLedger(
     orderedIds.push(participantId)
   }
 
-  const hostId = memberIdMap.get('aarav')!
+  const aaravId = memberIdMap.get('aarav')!
   const bhavyaId = memberIdMap.get('bhavya')!
   const charanId = memberIdMap.get('charan')!
 
-  await ctx.db.patch(tripId, { hostParticipantId: hostId })
+  await ctx.db.patch(tripId, { hostParticipantId: charanId })
 
-  // Expense 1: Tawang Roadside Momos (Equal)
+  // Expense 1: Tawang Roadside Momos (Equal, paid by Aarav)
   const momosTotal = parseRupeesToPaise(ARUNACHAL_DEMO_SEED.momos.amountRupees)
-  const momosShares = splitAmountPaise(momosTotal, orderedIds, hostId)
+  const momosShares = splitAmountPaise(momosTotal, orderedIds, aaravId)
   await ctx.db.insert('expenses', {
     tripId,
     title: ARUNACHAL_DEMO_SEED.momos.title,
-    paidById: hostId,
-    createdById: hostId,
+    paidById: aaravId,
+    createdById: aaravId,
     splitMode: 'equal',
     totalPaise: momosTotal,
     subtotalPaise: momosTotal,
@@ -333,7 +332,7 @@ async function seedArunachalDemoLedger(
     ),
   )
 
-  return { hostId, charanId }
+  return { hostId: charanId, charanId }
 }
 
 async function seedAndOpenDemoSession(
