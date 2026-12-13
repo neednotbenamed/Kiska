@@ -23,7 +23,7 @@ export const CANONICAL_DEMO_CODE = 'ARUN26'
 const ARUNACHAL_DEMO_NAME = 'Arunachal Pradesh Trip'
 const ARUNACHAL_BASELINE_SPEND_PAISE = 241000
 
-export const ARUNACHAL_DEMO_SEED = {
+const ARUNACHAL_DEMO_SEED = {
   code: CANONICAL_DEMO_CODE,
   name: ARUNACHAL_DEMO_NAME,
   members: [
@@ -75,13 +75,13 @@ export const ARUNACHAL_DEMO_SEED = {
   },
 } as const
 
-export interface DemoPreviewExpense {
+interface DemoPreviewExpense {
   title: string
   modeLabel: string
   totalPaise: number
 }
 
-export interface DemoSummaryPayload {
+interface DemoSummaryPayload {
   exists: boolean
   code: string
   name: string

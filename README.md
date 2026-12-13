@@ -1,38 +1,55 @@
 # Kiska
 
-Kiska is a real-time trip expense splitter for groups, supporting equal splits, participant subsets, and itemized bills with per-item GST. It computes exact paise-level balances and settles debts in the fewest possible UPI transfers.
+Kiska splits shared trip expenses in INR across equal bills, subset splits, and itemized restaurant receipts with per-dish GST. Groups track exact paise balances in live rooms and settle remaining debts with camera-scannable UPI QR codes.
 
-## Database Schema
+Stack: React, TypeScript, Tailwind CSS, Convex.
 
-- **`trips`** (`by_code`): Trip workspaces keyed by a unique 6-character uppercase code omitting `0/O/1/I/L`, title, `INR` currency, `hostParticipantId`, `isDemo` flag, and creation timestamp.
-- **`participants`** (`by_trip`, `by_trip_nameLower`): Trip members storing display name, normalized `nameLower`, optional validated `upiId`, `isClaimed` state, salted PBKDF2-SHA256 `passcodeHash` / `passcodeSalt`, brute-force lockout counters (`failedPinAttempts`, `pinLockedUntil`), and `role` (`host | member`).
-- **`sessions`** (`by_tokenHash`, `by_participant`, `by_trip`): Per-room 32-byte session tokens stored strictly as SHA-256 hashes with expiry timestamps.
-- **`expenses`** (`by_trip`): Server-authoritative bills (`equal | subset | itemized`) storing `paidById`, `createdById`, immutable `participantIds` snapshots, `subtotalPaise`, `totalTaxPaise`, `adjustmentPaise`, `totalPaise`, `computedShares`, and `expenseDate`.
-- **`expenseItems`** (`by_expense`, `by_trip`): Itemized line entries storing `name`, `basePaise`, `gstBps`, `taxPaise`, `totalPaise`, and `assignedParticipantIds`.
-- **`settlements`** (`by_trip`): Recorded repayments between two participants (`fromParticipantId`, `toParticipantId`, `amountPaise`, optional `note`, `paidAt`).
+## Database schema
 
-## Splitting & Settlement Formula
+Room data lives across six Convex tables queried through indexes:
 
-1. **Integer Paise & Basis Points**: Currency inputs (`parseRupeesToPaise`) parse decimal strings directly to integer paise (`1 INR = 100 paise`), and GST rates (`parsePercentToBps`) parse percentages to integer basis points (`0 <= bps <= 10000`) with zero floating-point multiplication.
-2. **Per-Item GST & Intra-Bill Fairness**: Each itemized dish calculates half-up integer tax `floor((base * gstBps + 5000) / 10000)` and splits `base + tax` across its selected diners (`floor(total / n)`), assigning `+1` remainder paise by fewest prior rounding paise in the bill, then non-payers before the payer, then `participantId`.
-3. **Proportional Adjustments**: Optional bill surcharges or discounts distribute via Hamilton's Largest Remainder Method on non-negative `BigInt` remainders, clamped so `grandTotalPaise > 0` and every diner share stays `>= 0`.
-4. **Net Balance**: For each participant `p`, `net[p] = (paid[p] - share[p]) + settlementsSent[p] - settlementsReceived[p]`, preserving `sum(net) === 0` without inflating total trip spend from repayments.
-5. **Two-Pass Minimum Transfers**: `simplifyDebts` first cancels equal opposing pairs (`debt === credit`) in single transfers, then runs a sorted two-pointer greedy pass over remaining debtors and creditors with zero pass-through middlemen.
+| Table | Indexes | Purpose and stored fields |
+|---|---|---|
+| `trips` | `by_code` | Room metadata: 6-character `code` omitting `0`, `O`, `1`, `I`, and `L`, `name`, `currency` (`INR`), optional `hostParticipantId`, `isDemo`, and `createdAt`. |
+| `participants` | `by_trip`, `by_trip_nameLower` | Group members: `name`, `nameLower`, optional `upiId`, `avatarColor`, `isClaimed`, PBKDF2-SHA256 `passcodeHash` and `passcodeSalt`, `failedPinAttempts`, `pinLockedUntil`, and `role` (`host` or `member`). |
+| `sessions` | `by_tokenHash`, `by_participant`, `by_trip` | Browser tab sessions storing SHA-256 `tokenHash`, `tripId`, `participantId`, and `expiresAt`. |
+| `expenses` | `by_trip` | Expense records with `paidById`, `createdById`, `splitMode` (`equal`, `subset`, `itemized`), `subtotalPaise`, `totalTaxPaise`, `adjustmentPaise`, `totalPaise`, `expenseDate`, plus `participantIds` and `computedShares` snapshots. |
+| `expenseItems` | `by_expense`, `by_trip` | Itemized receipt lines with `expenseId`, `name`, `basePaise`, `gstBps`, `taxPaise`, `totalPaise`, and `assignedParticipantIds`. |
+| `settlements` | `by_trip` | Repayments between `fromParticipantId` and `toParticipantId` storing `amountPaise`, optional `note`, `createdById`, and `paidAt`. |
 
-## REST HTTP Surface
+Storing `participantIds` and `computedShares` snapshots on each `expenses` row keeps historical splits intact when new friends join mid-trip, while `expenseItems` stores line-level dishes and GST separately for receipt inspection.
 
-- `POST /api/trips` — Create a trip room and host session (`201`)
-- `GET /api/trips/:code` — Fetch room metadata and sanitized participants (`200`)
-- `GET /api/trips/:code/dashboard` — Fetch live trip spend, net balances, audit breakdown, and simplified transfers (`200`)
-- `GET /api/trips/:code/expenses` & `POST /api/trips/:code/expenses` — List or create server-validated expenses (Bearer token required on writes)
-- `GET /api/trips/:code/settlements` & `POST /api/trips/:code/settlements` — List or record overpayment-guarded settlements (Bearer token required on writes)
+Public room reads and Bearer-token writes are also served by `convex/http.ts` at `POST /api/trips`, `GET /api/trips/:code`, `GET /api/trips/:code/dashboard`, `GET` and `POST /api/trips/:code/expenses`, and `GET` and `POST /api/trips/:code/settlements`.
 
-## Edge Cases Solved
+## Splitting and settlement formula
 
-- **Float truncation (`0.29 -> 28`)**: Verified across all `9,999` decimal strings from `0.01` to `99.99` with strict rejection of negatives, `NaN`, and `>2` decimal places.
-- **Odd splits & multi-dish skew**: Splits like `₹100 / 3` sum strictly to `10000` paise, and 3 identical `₹100` dishes across 3 diners balance to `10000` paise each via cumulative bill-level rounding tracking.
-- **Mixed per-item GST & over-discounts**: Fractional GST (`₹133.33 @ 5% -> 667 paise`) rounds half-up per item, while excessive discounts clamp cleanly so the bill remains positive and no diner owes a negative share.
-- **Partial repayments, overpayment & retroactive edits**: Repayments update net balances without changing total trip spend, overpayments above `min(-net[from], net[to])` are rejected, and downward expense edits cleanly reverse transfer direction into a refund.
-- **Debt chains & exact-pair cancellation**: Collapses transitive chains (`A -> B -> C`) and settles matching opposing balances in fewer transfers; verified across `1,000` randomized multi-mode trips.
-- **PIN lockout, claiming & UPI protection**: Five consecutive failed PIN checks lock verification for 60s across atomic action/mutation boundaries; host PIN reset revokes sessions and enables case-insensitive re-claiming without losing balances; payout UPI updates require PIN verification in non-demo rooms; participants referenced in expenses or settlements cannot be deleted.
-- **Role-aware settlements & camera-first UPI QR**: Partitions minimum transfers strictly into `You Owe` (`Pay via QR` / `Mark Paid`), `Owed to You` (`Show My QR` / `Mark Received`), and `Other Group Transfers` (`Copy Reminder` / `Record`), avoids unsigned browser `upi://pay` deep-link buttons that trigger bank-limit blocks, enforces strict VPA (`<prefix>@<handle>`) validation with an inline bank/app extension picker when a prefix lacks `@handle`, extracts `pa` from pasted `upi://` links, and preserves literal `@` in `pa=` across Universal and Pre-filled Amount QRs.
+Currency inputs parse from decimal strings into integer paise (`1 INR = 100 paise`) with `parseRupeesToPaise`, and tax rates convert to integer basis points (`0` to `10000` bps) with `parsePercentToBps`. Arithmetic stays in integers and `BigInt` throughout.
+
+Equal and subset bills over `n` participants assign each person `floor(totalPaise / n)` plus `1` paisa for the first `totalPaise mod n` entries, ordering non-payers ahead of the payer and breaking ties by `participantId`.
+
+Itemized receipts compute per-dish half-up integer tax from the item base and GST rate:
+
+```text
+taxPaise = floor((basePaise * gstBps + 5000) / 10000)
+```
+
+Each dish splits `basePaise + taxPaise` across its assigned diners, giving extra remainder paise to participants with fewer cumulative rounding paise earlier in the same bill (then non-payers, then `participantId`). Optional surcharges or discounts (`adjustmentPaise`) distribute proportionally across pre-adjustment diner shares using Hamilton's largest remainder method, clamped so bill totals stay positive and shares stay non-negative.
+
+Each participant's net balance is computed from expenses and settlements:
+
+```text
+netPaise = (paidPaise - actualSharePaise) + settlementsSentPaise - settlementsReceivedPaise
+```
+
+Because repayments only move values between `settlementsSent` and `settlementsReceived`, `sum(net) = 0` holds across the room and `totalTripSpendPaise` reflects only logged expenses. The simplifier (`simplifyDebts`) runs in two passes: first matching equal opposing balances (`debt == credit`) in direct transfers, then greedily matching remaining sorted debtors and creditors without pass-through intermediaries.
+
+## Edge cases
+
+- Decimal strings such as `0.29` truncate to `28` under naive binary float scaling (`0.29 * 100 = 28.9999...`); integer string parsing rejects invalid decimals while matching every value from `0.01` to `99.99`.
+- Sequential dishes on one bill can skew remainder paise toward whichever person sorts first; tracking prior rounding paise per bill keeps three `₹100` dishes across three diners at `₹100.00` each.
+- Adding a friend mid-trip leaves earlier equal bills unchanged because each expense persists the `participantIds` active when created; friends referenced by any expense or settlement cannot be deleted.
+- Partial repayments reduce only the active net debt up to `min(-net[from], net[to])`, rejecting overpayments on the server while keeping total trip spend unchanged.
+- Editing a past expense downward after payments have been logged flips the creditor and debtor direction so the former recipient owes a refund.
+- Locking accounts after five bad PIN guesses runs inside an internal mutation paired with the PBKDF2 verification action so failed-attempt counters commit even when login returns an error.
+- UPI payouts enforce `<prefix>@<handle>` addresses (automatically extracting `pa` from pasted `upi://` links), encode literal `@` in `pa=` without bank-limit-triggering `upi://pay` browser links, and prompt for a bank or app extension when only a prefix is typed.
+- Opening the interactive walkthrough always reuses canonical room `ARUN26` (`openArunachalDemoTrip`) and resets atomically (`resetArunachalDemoTrip`) by clearing child rows inside a single mutation.
