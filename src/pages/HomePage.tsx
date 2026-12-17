@@ -223,7 +223,6 @@ export default function HomePage() {
           <span className="font-serif text-2xl font-semibold tracking-tight text-[#141413]">
             Kiska
           </span>
-          <span className="label-kicker">INR · Paise-exact ledger</span>
         </div>
       </header>
 

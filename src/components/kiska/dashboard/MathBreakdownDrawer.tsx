@@ -43,13 +43,13 @@ export function MathBreakdownDrawer({
     <ResponsiveSheet
       open={open}
       onOpenChange={onOpenChange}
-      title={`${participant.name} · Math Breakdown`}
-      description="Exact paise-level reconciliation across bills, per-item GST, and settlements."
+      title={`${participant.name} · Balance Summary`}
+      description="Full breakdown across shared bills, item GST, and repayments."
     >
       <div className="flex flex-col gap-6">
-        {/* Reconciling Equation Box */}
+        {/* Balance Summary Box */}
         <div className="rounded-[12px] border border-[#E6E4DD] bg-[#FAF9F6] p-4">
-          <p className="label-kicker">Reconciling equation</p>
+          <p className="label-kicker">How your balance is calculated</p>
           <p className="mt-1 text-xs text-ink-secondary">
             Paid − Share + Sent − Received = Net Balance
           </p>
